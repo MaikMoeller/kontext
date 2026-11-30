@@ -70,6 +70,7 @@ export const MessageFormatToolbar = ({
             size="iconSm"
             aria-label={m.chat_format_bold()}
             title={m.chat_format_bold()}
+            className="max-md:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onFormat("bold")}
           >
@@ -80,6 +81,7 @@ export const MessageFormatToolbar = ({
             size="iconSm"
             aria-label={m.chat_format_italic()}
             title={m.chat_format_italic()}
+            className="max-md:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onFormat("italic")}
           >
@@ -90,6 +92,7 @@ export const MessageFormatToolbar = ({
             size="iconSm"
             aria-label={m.chat_format_list()}
             title={m.chat_format_list()}
+            className="max-md:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onFormat("list")}
           >
@@ -100,6 +103,7 @@ export const MessageFormatToolbar = ({
             size="iconSm"
             aria-label={m.chat_format_link()}
             title={m.chat_format_link()}
+            className="max-md:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setLinkOpen(true)}
           >

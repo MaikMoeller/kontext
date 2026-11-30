@@ -61,6 +61,7 @@ export const MessageInput = ({
   const linkTitle = useLinkTitle();
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [picked, setPicked] = useState<Person[]>([]);
   const [highlight, setHighlight] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -81,6 +82,7 @@ export const MessageInput = ({
   const update = (value: string, at: number) => {
     setText(value);
     setCaret(at);
+    setSelection({ start: at, end: at });
     setDismissed(false);
     if (value.trim()) onTyping();
   };
@@ -91,6 +93,7 @@ export const MessageInput = ({
     moveSelection.current = [next.caret, next.caret];
     setText(next.text);
     setCaret(next.caret);
+    setSelection({ start: next.caret, end: next.caret });
     setHighlight(0);
   };
 
@@ -104,6 +107,7 @@ export const MessageInput = ({
     onSend(value, keptMentions(value, picked));
     setText("");
     setCaret(0);
+    setSelection({ start: 0, end: 0 });
     setPicked([]);
   };
 
@@ -157,6 +161,7 @@ export const MessageInput = ({
         event.preventDefault();
         moveSelection.current = [next.start, next.end];
         update(next.text, next.end);
+        setSelection({ start: next.start, end: next.end });
       }
       return;
     }
@@ -184,15 +189,14 @@ export const MessageInput = ({
     }
   };
 
-  const selected = field.current
-    ? field.current.selectionEnd > field.current.selectionStart
-    : false;
+  const selected = selection.end > selection.start;
   const apply = (kind: "bold" | "italic" | "list") => {
     const start = field.current?.selectionStart ?? caret;
     const end = field.current?.selectionEnd ?? caret;
     const next = formatSelection(text, start, end, kind);
     moveSelection.current = [next.start, next.end];
     update(next.text, next.end);
+    setSelection({ start: next.start, end: next.end });
   };
   const addLink = (url: string) => {
     const start = field.current?.selectionStart ?? caret;
@@ -200,6 +204,7 @@ export const MessageInput = ({
     const next = linkSelection(text, start, end, url);
     moveSelection.current = [next.start, next.end];
     update(next.text, next.end);
+    setSelection({ start: next.start, end: next.end });
   };
 
   return (
@@ -315,7 +320,11 @@ export const MessageInput = ({
               value={text}
               placeholder={placeholder}
               onChange={(event) => update(event.target.value, event.target.selectionStart)}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+              onSelect={(event) => {
+                const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+                setCaret(start);
+                setSelection({ start, end });
+              }}
               onKeyDown={onKeyDown}
               onPaste={(event) => {
                 if (!attachments || !event.clipboardData.files.length) return;
