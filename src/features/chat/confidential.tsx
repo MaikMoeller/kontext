@@ -71,10 +71,11 @@ export const sealText = async (
   channelId: string,
   text: string,
   files: ChatFile[] = [],
+  format: "markdown" | null = null,
 ) => {
   const { key, encryptionKeys } = await membersKeys(queryClient, channelId);
   const { createMessage, encrypt } = await openpgp();
-  const plain = encodePayload(text, files);
+  const plain = encodePayload(text, files, format);
   const armored = (await encrypt({
     message: await createMessage({ text: plain }),
     encryptionKeys,
@@ -181,6 +182,7 @@ export const useOpened = (message: Message): Shown => {
     return {
       ...message,
       text: payload.text,
+      format: payload.format,
       files: sealedFiles(payload, message.files),
       sealed: result.signature,
     };

@@ -74,6 +74,7 @@ export const ThreadPanel = ({
         text,
         mentions,
         files: message.files,
+        format: message.format,
       }),
     onDelete: (message: Message) => {
       if (window.confirm(m.chat_delete_message_confirm())) actions.remove.mutate(message.id);

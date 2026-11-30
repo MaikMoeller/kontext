@@ -35,27 +35,36 @@ const patchChannel = (
 export const useChatActions = (me: string) => {
   const queryClient = useQueryClient();
   const refreshChannels = () => queryClient.invalidateQueries({ queryKey: CHANNELS_KEY });
+  const confidential = (channelId: string) =>
+    queryClient
+      .getQueryData<ChannelsData>(CHANNELS_KEY)
+      ?.channels.find((candidate) => candidate.id === channelId)?.confidential;
 
   /** A confidential channel's text goes encrypted (src/features/chat/confidential.tsx). */
-  const textFor = async (channelId: string, text: string, files: ChatFile[] = []) => {
-    const channel = queryClient
-      .getQueryData<ChannelsData>(CHANNELS_KEY)
-      ?.channels.find((candidate) => candidate.id === channelId);
-    if (!channel?.confidential) return text;
+  const textFor = async (
+    channelId: string,
+    text: string,
+    files: ChatFile[] = [],
+    format: "markdown" | null = null,
+  ) => {
+    if (!confidential(channelId)) return text;
     const { sealText } = await import("./confidential");
-    return sealText(queryClient, channelId, text, files);
+    return sealText(queryClient, channelId, text, files, format);
   };
 
   const post = useMutation({
-    mutationFn: async ({ channelId, files, parentId = null, ...body }: Post) =>
-      (
+    mutationFn: async ({ channelId, files, parentId = null, ...body }: Post) => {
+      const sealed = confidential(channelId);
+      return (
         await send<{ message: Message }>("POST", `${channelPath(channelId)}/messages`, {
           ...body,
-          text: await textFor(channelId, body.text, files),
+          ...(sealed ? {} : { format: "markdown" as const }),
+          text: await textFor(channelId, body.text, files, "markdown"),
           parentId,
           fileIds: files.map((file) => file.id),
         })
-      ).message,
+      ).message;
+    },
     onMutate: ({
       channelId,
       parentId = null,
@@ -70,6 +79,7 @@ export const useChatActions = (me: string) => {
         channelId,
         authorId: me,
         text,
+        format: "markdown",
         mentions,
         files,
         cards,
@@ -156,6 +166,7 @@ export const useChatActions = (me: string) => {
       text,
       mentions,
       files = [],
+      format = null,
     }: {
       id: string;
       channelId: string;
@@ -163,13 +174,17 @@ export const useChatActions = (me: string) => {
       mentions: string[];
       /** In a confidential channel the files' names go inside the text again. */
       files?: ChatFile[];
-    }) =>
-      (
+      format?: "markdown" | null;
+    }) => {
+      const sealed = confidential(channelId);
+      return (
         await send<{ message: Message }>("PATCH", `/messages/${encodeURIComponent(id)}`, {
-          text: await textFor(channelId, text, files),
+          text: await textFor(channelId, text, files, format),
+          ...(sealed ? {} : { format }),
           mentions,
         })
-      ).message,
+      ).message;
+    },
     onSuccess: replaced,
   });
 

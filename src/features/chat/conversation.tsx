@@ -295,6 +295,7 @@ export const Conversation = ({
                       text,
                       mentions,
                       files: message.files,
+                      format: message.format,
                     })
                   }
                   onDelete={(message) => {

@@ -5,23 +5,28 @@
  */
 import type { ChatFile } from "./chat-cards";
 
-export type SealedPayload = { text: string; files: ChatFile[] };
+export type SealedPayload = { text: string; files: ChatFile[]; format: "markdown" | null };
 
 const MARK = "kontext-sealed";
 
-export const encodePayload = (text: string, files: ChatFile[]): string =>
-  files.length
+export const encodePayload = (
+  text: string,
+  files: ChatFile[],
+  format: "markdown" | null = null,
+): string =>
+  files.length || format
     ? JSON.stringify({
         [MARK]: 1,
         text,
+        format,
         files: files.map(({ id, name, type, size }) => ({ id, name, type, size })),
       })
     : text;
 
 export const decodePayload = (plain: string): SealedPayload => {
-  if (!plain.startsWith(`{"${MARK}":`)) return { text: plain, files: [] };
+  if (!plain.startsWith(`{"${MARK}":`)) return { text: plain, files: [], format: null };
   try {
-    const parsed = JSON.parse(plain) as { text?: unknown; files?: unknown };
+    const parsed = JSON.parse(plain) as { text?: unknown; files?: unknown; format?: unknown };
     const files = Array.isArray(parsed.files)
       ? parsed.files.flatMap((file: Partial<ChatFile>) =>
           typeof file?.id === "string" && typeof file.name === "string"
@@ -36,9 +41,13 @@ export const decodePayload = (plain: string): SealedPayload => {
             : [],
         )
       : [];
-    return { text: typeof parsed.text === "string" ? parsed.text : "", files };
+    return {
+      text: typeof parsed.text === "string" ? parsed.text : "",
+      files,
+      format: parsed.format === "markdown" ? "markdown" : null,
+    };
   } catch {
-    return { text: plain, files: [] };
+    return { text: plain, files: [], format: null };
   }
 };
 

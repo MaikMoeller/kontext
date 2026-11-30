@@ -117,6 +117,7 @@ export type Message = {
   alsoInChannel: boolean;
   authorId: string;
   text: string;
+  format?: "markdown" | null;
   mentions: string[];
   files: ChatFile[];
   cards: Card[];
@@ -258,6 +259,7 @@ export const newMessageSchema = z
     /** For an answer: show it in the channel too ("Auch im Kanal zeigen"). */
     alsoInChannel: z.boolean().default(false),
     text: z.string().trim().max(4000).default(""),
+    format: z.literal("markdown").nullable().default(null),
     mentions: z.array(person).max(50).default([]),
     fileIds: z.array(z.string().min(1).max(64)).max(MAX_FILES).default([]),
     cards: z.array(cardSchema).max(5).default([]),
@@ -266,9 +268,9 @@ export const newMessageSchema = z
 export type NewMessage = z.input<typeof newMessageSchema>;
 
 export const readSchema = z.object({ at: z.string().datetime() });
-
 export const editMessageSchema = z.object({
   text: z.string().trim().min(1).max(4000),
+  format: z.literal("markdown").nullable().default(null),
   mentions: z.array(person).max(50).default([]),
 });
 

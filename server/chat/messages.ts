@@ -32,6 +32,7 @@ export type NewPost = {
   alsoInChannel?: boolean;
   authorId: string;
   text: string;
+  format?: "markdown" | null;
   mentions: string[];
   cards: Card[];
   fileIds: string[];
@@ -68,7 +69,12 @@ export type MessageStore = {
   /** Channels where mails of this sender were shared, the latest first. */
   channelsOfParty: (party: string) => Promise<string[]>;
   get: (id: string) => Promise<Message | null>;
-  edit: (id: string, text: string, mentions: string[]) => Promise<Message>;
+  edit: (
+    id: string,
+    text: string,
+    mentions: string[],
+    format?: "markdown" | null,
+  ) => Promise<Message>;
   /** Removes text, cards and files; the message keeps its place as "deleted". */
   remove: (id: string) => Promise<Message>;
   /** Messages in these channels whose text or card has the words, the latest first. */
@@ -146,6 +152,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       alsoInChannel: row.alsoInChannel,
       authorId: row.authorId,
       text: row.text,
+      format: row.format === "markdown" ? "markdown" : null,
       mentions: JSON.parse(row.mentions) as string[],
       // A mail's copy belongs to its card, not among the files.
       files: (attached.get(row.id) ?? []).filter((file) => file.type !== MAIL_COPY_TYPE),
@@ -200,6 +207,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       alsoInChannel = false,
       authorId,
       text,
+      format = null,
       mentions,
       cards,
       fileIds,
@@ -212,6 +220,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
         alsoInChannel: Boolean(parentId) && alsoInChannel,
         authorId,
         text,
+        format,
         folded: foldedOf(text, cards),
         mentions: JSON.stringify([...new Set(mentions)]),
         createdAt: stamp(),
@@ -299,12 +308,13 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       );
     },
     get,
-    edit: async (id, text, mentions) => {
+    edit: async (id, text, mentions, format = null) => {
       const cards = (await cardsOf([id])).get(id) ?? [];
       await db
         .update(schema.chatMessages)
         .set({
           text,
+          format,
           mentions: JSON.stringify([...new Set(mentions)]),
           folded: foldedOf(text, cards),
           editedAt: new Date(),
