@@ -17,7 +17,7 @@ IMAP und SMTP.
 ## Im Team
 
 - **Gemeinsame Postfächer** (info@, rechnung@) stehen bei jedem Mitglied in der Seitenleiste,
-  mit voller Adresse wie das eigene – so heißen sie überall, auch in den Listen, bei Aufgaben,
+  mit voller Adresse – so heißen sie überall, auch in den Listen, bei Aufgaben,
   im Chat, im Kalender und in den Kontakten.
   Antworten gehen als info@ hinaus, mit dem Namen der Person, die geantwortet hat; die Liste
   zeigt, wer schon geantwortet hat („Jonas · 14:02“). Rechte je Person: kein Zugriff, nur lesen,
@@ -27,6 +27,15 @@ IMAP und SMTP.
   in der Liste („Anna“, „Erledigt · Anna“); die Filter „Mir zugewiesen“ und „Offen“ zeigen, was
   noch auf einen selbst oder aufs Team wartet. [Mehr](architecture.md#mails-zuweisen)
 - **Alle Posteingänge** in einer Liste: das eigene Postfach und die gemeinsamen zusammen.
+- **Mehrere Adressen** (in Stalwart Aliase, etwa in einer zweiten Domain der Firma):
+  - Das eigene Postfach heißt nach der Person statt nach der Hauptadresse; der Hinweis in der
+    Seitenleiste zeigt alle Adressen.
+  - Eine Mail an eine weitere Adresse trägt sie als Badge in der Liste, auch in „Alle Posteingänge“
+    und der Suche. Die Mailansicht zeigt neben den Empfängern immer, an welche Adresse die Mail ging.
+    Plus-Adressen (`jonas+shop@`) zählen zur Adresse davor; bei Bcc und Verteilern gilt
+    `Delivered-To`.
+  - Antworten und Weiterleiten gehen von dieser Adresse aus.
+  - Das gilt auch für gemeinsame Postfächer mit Alias. [Mehr](architecture.md#eigene-adressen)
 - **Kategorien** wie „In Bearbeitung“, „Wartet auf Antwort“, „Erledigt“ – mehrere je Mail, eigene
   dazu, per Regel gesetzt. In info@ sieht sie das ganze Team: eine kleine Aufgabenliste.
 - **Besprechen statt weiterleiten:** „Besprechen“ (`b`) bringt eine Mail als Karte in den

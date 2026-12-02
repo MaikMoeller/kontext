@@ -14,12 +14,14 @@ import { displayName, firstName, formatAddressList, readingDate } from "@/lib/fo
 import { mailboxNotice } from "@/lib/mail-accounts";
 import { isInlineInvitation } from "@/lib/mail-invitation";
 import { mailboxRights } from "@/lib/mailboxes";
+import { addressBadge } from "@/lib/own-addresses";
 import { pgpKind } from "@/lib/pgp-mail";
 import { mailSenderKey } from "@/lib/photo";
 import { signedOverEncrypted, smimeKind } from "@/lib/smime";
 import { tasksOfMail } from "@/lib/tasks";
 import { useEmailActions } from "@/mail-core/actions";
 import { useShownSubject } from "@/mail-core/opened-mails";
+import { useOwnAddresses } from "@/mail-core/own-addresses";
 import { m } from "@/paraglide/messages";
 import { CategoryChips } from "../categories/category-chips";
 import { useCategories } from "../categories/queries";
@@ -39,6 +41,7 @@ import { ExternalMark } from "./external-mark";
 import { InvitationBar } from "./invitation-bar";
 import { MailBody } from "./mail-body";
 import { MessageDetails, SenderWarnings } from "./message-details";
+import { AddressedBadge } from "./message-row-parts";
 import { Toolbar, useCloseMail } from "./message-toolbar";
 import { useEmail, useMailAccounts } from "./queries";
 import { ReceiptRequest, ReceiptsReceived } from "./receipts";
@@ -94,6 +97,15 @@ const MailTasks = ({ email }: { email: Detail }) => {
 type View = { accountId: string; mailbox: Mailbox; email: Detail };
 type DetailsToggle = { showDetails: boolean; toggleDetails: () => void };
 
+/**
+ * The own address the mail went to, as in the list: only another than the main one, also one that
+ * only Delivered-To names (Bcc, a list).
+ */
+const OwnAddressBadge = ({ accountId, email }: { accountId: string; email: Detail }) => {
+  const address = addressBadge(email, useOwnAddresses().of(accountId));
+  return address ? <AddressedBadge address={address} /> : null;
+};
+
 /** The sender with picture, the recipients, "Details", and the notes about how it came. */
 const SenderLine = ({
   accountId,
@@ -120,6 +132,8 @@ const SenderLine = ({
           {email.cc?.length ? `, Cc: ${formatAddressList(email.cc)}` : ""}
         </span>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3">
+          {/* Its own place in the row that wraps: beside the recipients it squeezed the sender. */}
+          <OwnAddressBadge accountId={accountId} email={email} />
           <button
             type="button"
             aria-expanded={showDetails}

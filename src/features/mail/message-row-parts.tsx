@@ -1,6 +1,7 @@
 /** The parts of a mail's line in the list (message-row.tsx): the box to pick, the top line, the marks. */
 import {
   AlarmClock,
+  AtSign,
   CalendarClock,
   CornerUpLeft,
   ListChecks,
@@ -12,6 +13,7 @@ import {
 import { Highlighted } from "@/components/highlighted";
 import { Avatar } from "@/components/ui/avatar";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tooltip } from "@/components/ui/tooltip";
 import { isFlagged } from "@/jmap/mail";
 import type { Category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
@@ -115,6 +117,27 @@ export const TopLine = ({
 const PILL =
   "inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium";
 
+const BADGE = "flex min-w-0 items-center gap-1 rounded-md bg-subtle px-1.5 text-[11px] font-medium";
+
+/**
+ * The own address a mail went to, when it is not the mailbox's main one. When narrow, only the
+ * name before the @ is cut: the domain is what tells the addresses apart.
+ */
+export const AddressedBadge = ({ address }: { address: string }) => (
+  // Inside the row's link: the hint shows on hover, a screen reader reads the whole sentence.
+  <Tooltip label={m.mail_sent_to_address({ address })}>
+    {/* Before the preview: it is what the badge is there for; cut only beyond 60 % of the line. */}
+    <span className={cn(BADGE, "max-w-[60%] shrink-0 text-muted")}>
+      <AtSign size={12} aria-hidden="true" className="shrink-0" />
+      <span aria-hidden="true" className="flex min-w-0">
+        <span className="min-w-0 truncate">{address.split("@")[0]}</span>
+        <span className="shrink-0">@{address.split("@")[1]}</span>
+      </span>
+      <span className="sr-only">{m.mail_sent_to_address({ address })}</span>
+    </span>
+  </Tooltip>
+);
+
 /** Where it is and whose: the folder (search) and the account's badge (combined lists). */
 const Place = ({ row }: { row: Row }) => (
   <>
@@ -124,10 +147,7 @@ const Place = ({ row }: { row: Row }) => (
       </span>
     ) : null}
     {row.account?.label ? (
-      <span
-        title={row.account.title}
-        className="flex min-w-0 items-center gap-1 rounded-md bg-subtle px-1.5 text-[11px] font-medium text-muted"
-      >
+      <span title={row.account.title} className={cn(BADGE, "text-muted")}>
         <Users size={12} aria-hidden="true" />
         <span className="truncate">{row.account.label}</span>
       </span>
@@ -199,6 +219,7 @@ export const MarksLine = ({
   row,
   answer,
   shared,
+  addressedTo,
   hasTask,
   categories,
   openedPreview,
@@ -206,12 +227,15 @@ export const MarksLine = ({
   row: Row;
   answer?: Answer;
   shared: boolean;
+  addressedTo?: string | null;
   hasTask: boolean;
   categories: Category[];
   openedPreview?: string | null;
 }) => (
-  <span className="flex items-center gap-1.5 text-[13px] text-muted">
+  // Never wider than the row: what does not fit is cut here, not drawn over the date's column.
+  <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[13px] text-muted">
     <Place row={row} />
+    {addressedTo ? <AddressedBadge address={addressedTo} /> : null}
     <ExternalMark address={row.email.from?.[0]?.email} />
     <Timing sendAt={row.sendAt} snoozedUntil={row.snoozedUntil} />
     {row.email.keywords.$answered ? <Answered answer={answer} shared={shared} /> : null}
