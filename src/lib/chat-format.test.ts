@@ -71,6 +71,11 @@ describe("bold and italic", () => {
     ]);
   });
 
+  it("closes _ only before a non-word, so _foo_bar stays text", () => {
+    expect(line("_foo_bar")).toEqual([text("_foo_bar")]);
+    expect(line("_foo_ bar")).toEqual([text("foo", false, true), text(" bar")]);
+  });
+
   it("leaves unfinished or empty marks as text", () => {
     expect(line("**offen")).toEqual([text("**offen")]);
     expect(line("_offen")).toEqual([text("_offen")]);
