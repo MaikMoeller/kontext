@@ -9,6 +9,7 @@ import {
   fold,
   messageSummary,
   newChannelSchema,
+  newMessageSchema,
   notifyWho,
   reactionSchema,
   retentionCutoff,
@@ -209,5 +210,15 @@ describe("confidential messages", () => {
     expect(fitsConfidential({ text: armored })).toBe(true);
     expect(fitsConfidential({ text: "Gehalt" })).toBe(false);
     expect(fitsConfidential({ text: armored, fileIds: ["f"] })).toBe(false);
+  });
+});
+
+describe("message formatting marker", () => {
+  it("accepts only the small, explicit markdown marker", () => {
+    expect(newMessageSchema.parse({ text: "**Plan**", format: "markdown" }).format).toBe(
+      "markdown",
+    );
+    expect(newMessageSchema.parse({ text: "Alt" }).format).toBeNull();
+    expect(newMessageSchema.safeParse({ text: "Alt", format: "html" }).success).toBe(false);
   });
 });

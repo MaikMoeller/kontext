@@ -49,6 +49,8 @@ export const chatMessages = sqliteTable(
       .references(() => chatChannels.id, { onDelete: "cascade" }),
     authorId: text("author_id").notNull(),
     text: text("text").notNull(),
+    /** `markdown` only for new messages that the client may render with the small formatter. */
+    format: text("format"),
     /** JSON: the personal account ids mentioned with @. */
     mentions: text("mentions").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),

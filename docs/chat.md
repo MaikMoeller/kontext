@@ -24,6 +24,10 @@ info@ – wer das Postfach öffnen darf, öffnet die Mail, kopiert wird nichts.
   Chat und am App-Symbol.
 - **@Erwähnungen** mit Vorschlägen; eine Erwähnung oder Direktnachricht kommt aufs Handy, auch
   bei geschlossener App.
+- **Text formatieren:** Text im Eingabefeld markieren und darüber Fett, Kursiv, Liste oder Link
+  wählen. Strg/Cmd+B und Strg/Cmd+I setzen Fett beziehungsweise Kursiv. Neue Nachrichten verstehen
+  `**fett**`, `_kursiv_`, Zeilen mit `- ` und `[Beschriftung](https://beispiel.de)`; Links dürfen
+  nur `http`, `https` oder `mailto` nutzen. Ältere Nachrichten bleiben unverändert.
 - **Threads und Reaktionen:** im Thread antworten, ohne den Kanal zu füllen; 👍 ✅ 🎉 statt
   „ok“. Am PC über die kleine Leiste, die beim Darüberfahren über der Nachricht erscheint; am
   Handy hält man die Nachricht gedrückt, dann kommen von unten die Reaktionen und Antworten,

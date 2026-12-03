@@ -211,6 +211,7 @@ export const createChatRoutes = ({
     }
     const message = await messages.post({
       ...parsed.data,
+      format: channel.confidential ? null : parsed.data.format,
       channelId: channel.id,
       authorId: viewer.me,
     });
@@ -279,7 +280,12 @@ export const createChatRoutes = ({
     if (own.channel.confidential && !fitsConfidential(parsed.data)) {
       return c.json({ error: NOT_SEALED }, 400);
     }
-    const message = await messages.edit(own.message.id, parsed.data.text, parsed.data.mentions);
+    const message = await messages.edit(
+      own.message.id,
+      parsed.data.text,
+      parsed.data.mentions,
+      own.channel.confidential ? null : parsed.data.format,
+    );
     changed(own.channel, message);
     return c.json({ message });
   });
