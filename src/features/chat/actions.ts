@@ -53,18 +53,18 @@ export const useChatActions = (me: string) => {
   };
 
   const post = useMutation({
-    mutationFn: async ({ channelId, files, parentId = null, ...body }: Post) => {
-      const sealed = confidential(channelId);
-      return (
+    // Everything newly sent is marked, so the formatting shows. In a confidential channel the
+    // mark goes inside the sealed text; the server does not keep it there.
+    mutationFn: async ({ channelId, files, parentId = null, ...body }: Post) =>
+      (
         await send<{ message: Message }>("POST", `${channelPath(channelId)}/messages`, {
           ...body,
-          ...(sealed ? {} : { format: "markdown" as const }),
+          format: "markdown",
           text: await textFor(channelId, body.text, files, "markdown"),
           parentId,
           fileIds: files.map((file) => file.id),
         })
-      ).message;
-    },
+      ).message,
     onMutate: ({
       channelId,
       parentId = null,
@@ -174,17 +174,15 @@ export const useChatActions = (me: string) => {
       mentions: string[];
       /** In a confidential channel the files' names go inside the text again. */
       files?: ChatFile[];
+      /** Only for a confidential channel, where the mark goes inside the sealed text; else the server keeps it. */
       format?: "markdown" | null;
-    }) => {
-      const sealed = confidential(channelId);
-      return (
+    }) =>
+      (
         await send<{ message: Message }>("PATCH", `/messages/${encodeURIComponent(id)}`, {
           text: await textFor(channelId, text, files, format),
-          ...(sealed ? {} : { format }),
           mentions,
         })
-      ).message;
-    },
+      ).message,
     onSuccess: replaced,
   });
 

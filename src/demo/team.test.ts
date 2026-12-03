@@ -63,6 +63,28 @@ describe("chat and tasks in the demo", () => {
   });
 });
 
+describe("formatted chat messages in the demo", () => {
+  it("keep their format mark, so a visitor sees what the bar made", async () => {
+    const { as } = await demo();
+    const path = "/api/chat/channels/team/messages";
+    const json = { "content-type": "application/json" };
+    const sent = await as("anna", path, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ text: "**Rohr** bestellt", format: "markdown" }),
+    });
+    expect(sent.body.message.format).toBe("markdown");
+    const edited = await as("anna", `/api/chat/messages/${sent.body.message.id}`, {
+      method: "PATCH",
+      headers: json,
+      body: JSON.stringify({ text: "**Rohr** geliefert" }),
+    });
+    expect(edited.body.message.format).toBe("markdown");
+    const found = await as("jonas", "/api/chat/search?q=geliefert");
+    expect(found.body.messages).toHaveLength(1);
+  });
+});
+
 describe("telephony in the demo", () => {
   const signedIn = (user: string) => ({ ...createStore(), user });
   const get = async (path: string, init: RequestInit = {}) => {

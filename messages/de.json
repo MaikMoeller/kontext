@@ -1252,6 +1252,7 @@
   "chat_delete_message_confirm": "Diese Nachricht löschen? Fotos und Dateien darin werden mitgelöscht.",
   "chat_message_deleted": "Nachricht gelöscht",
   "chat_edited": "(bearbeitet)",
+  "chat_format_toolbar": "Formatierung",
   "chat_format_bold": "Fett",
   "chat_format_italic": "Kursiv",
   "chat_format_list": "Liste",

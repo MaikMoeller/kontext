@@ -1252,6 +1252,7 @@
   "chat_delete_message_confirm": "Delete this message? Photos and files in it will be deleted too.",
   "chat_message_deleted": "Message deleted",
   "chat_edited": "(edited)",
+  "chat_format_toolbar": "Formatting",
   "chat_format_bold": "Bold",
   "chat_format_italic": "Italic",
   "chat_format_list": "List",

@@ -17,7 +17,6 @@ import {
   mentionSuggestions,
   type Person,
 } from "@/lib/chat";
-import { formatSelection, linkSelection, wrapSelection } from "@/lib/chat-format";
 import { cn } from "@/lib/cn";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
@@ -25,6 +24,7 @@ import { InputTray } from "./input-tray";
 import { LinkPicker, useLinkTitle } from "./link-picker";
 import { MessageFormatToolbar } from "./message-format-toolbar";
 import type { Attachments } from "./use-attachments";
+import { useFormatSelection } from "./use-format-selection";
 import { useVoiceRecorder } from "./use-voice-recorder";
 import { VoiceRecordButton } from "./voice-record-button";
 import { VoiceRecorderBar } from "./voice-recorder-bar";
@@ -61,7 +61,6 @@ export const MessageInput = ({
   const linkTitle = useLinkTitle();
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [picked, setPicked] = useState<Person[]>([]);
   const [highlight, setHighlight] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -82,7 +81,6 @@ export const MessageInput = ({
   const update = (value: string, at: number) => {
     setText(value);
     setCaret(at);
-    setSelection({ start: at, end: at });
     setDismissed(false);
     if (value.trim()) onTyping();
   };
@@ -93,7 +91,6 @@ export const MessageInput = ({
     moveSelection.current = [next.caret, next.caret];
     setText(next.text);
     setCaret(next.caret);
-    setSelection({ start: next.caret, end: next.caret });
     setHighlight(0);
   };
 
@@ -107,7 +104,6 @@ export const MessageInput = ({
     onSend(value, keptMentions(value, picked));
     setText("");
     setCaret(0);
-    setSelection({ start: 0, end: 0 });
     setPicked([]);
   };
 
@@ -149,22 +145,18 @@ export const MessageInput = ({
     update(before + token + text.slice(at), at + token.length);
   };
 
+  // Bold, italic, list and link of the selected text; the bar above the field and Strg/Cmd+B, +I.
+  const format = useFormatSelection({
+    field,
+    text,
+    apply: (next) => {
+      moveSelection.current = [next.start, next.end];
+      update(next.text, next.end);
+    },
+  });
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      (event.key.toLowerCase() === "b" || event.key.toLowerCase() === "i")
-    ) {
-      const start = field.current?.selectionStart ?? caret;
-      const end = field.current?.selectionEnd ?? caret;
-      const next = wrapSelection(text, start, end, event.key.toLowerCase() === "b" ? "**" : "_");
-      if (next.text !== text) {
-        event.preventDefault();
-        moveSelection.current = [next.start, next.end];
-        update(next.text, next.end);
-        setSelection({ start: next.start, end: next.end });
-      }
-      return;
-    }
+    if (format.onShortcut(event)) return;
     if (suggestions.length) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -189,26 +181,8 @@ export const MessageInput = ({
     }
   };
 
-  const selected = selection.end > selection.start;
-  const apply = (kind: "bold" | "italic" | "list") => {
-    const start = field.current?.selectionStart ?? caret;
-    const end = field.current?.selectionEnd ?? caret;
-    const next = formatSelection(text, start, end, kind);
-    moveSelection.current = [next.start, next.end];
-    update(next.text, next.end);
-    setSelection({ start: next.start, end: next.end });
-  };
-  const addLink = (url: string) => {
-    const start = field.current?.selectionStart ?? caret;
-    const end = field.current?.selectionEnd ?? caret;
-    const next = linkSelection(text, start, end, url);
-    moveSelection.current = [next.start, next.end];
-    update(next.text, next.end);
-    setSelection({ start: next.start, end: next.end });
-  };
-
   return (
-    <div className="relative">
+    <div className="relative" {...format.boxEvents}>
       {suggestions.length ? (
         <div
           role="listbox"
@@ -284,9 +258,7 @@ export const MessageInput = ({
             voiceBar && "hidden",
           )}
         >
-          {!voiceBar ? (
-            <MessageFormatToolbar selected={selected} onFormat={apply} onLink={addLink} />
-          ) : null}
+          {!voiceBar ? <MessageFormatToolbar {...format.toolbar} /> : null}
           {attachments ? (
             <MenuRoot>
               <MenuTrigger
@@ -321,10 +293,10 @@ export const MessageInput = ({
               placeholder={placeholder}
               onChange={(event) => update(event.target.value, event.target.selectionStart)}
               onSelect={(event) => {
-                const { selectionStart: start, selectionEnd: end } = event.currentTarget;
-                setCaret(start);
-                setSelection({ start, end });
+                setCaret(event.currentTarget.selectionStart);
+                format.track();
               }}
+              {...format.fieldEvents}
               onKeyDown={onKeyDown}
               onPaste={(event) => {
                 if (!attachments || !event.clipboardData.files.length) return;
