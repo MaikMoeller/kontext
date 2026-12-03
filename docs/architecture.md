@@ -1099,12 +1099,11 @@ Principal-ID), die Namen holt die App wie bei den Aufgaben über die Principals.
   zerschneiden. Die App setzt daraus `<strong>`, `<em>`, `<ul>` und `<a>` (`formatted-text.tsx`),
   kein HTML des Absenders. Kanalliste, Benachrichtigung, Suche (`folded`), „Antwort im Thread
   zu“ und die Ansage für Screenreader zeigen den Text ohne Zeichen (`plainText` und
-  `messageSummary` in `server/chat/summary.ts`). Eine Bearbeitung behält das Kennzeichen, eine ältere Nachricht bekommt es
-  nicht nachträglich. In vertraulichen Kanälen bleibt die Spalte leer: das Kennzeichen steht im
-  verschlüsselten Inhalt (`encodePayload`, `src/lib/sealed-chat.ts`), ältere Inhalte ohne
-  Kennzeichen lesen sich weiter wie bisher; der Server parst nie verschlüsselten Text. Die Leiste
-  über dem Feld (`message-format-toolbar.tsx`) erscheint bei markiertem Text und liegt im Rahmen
-  des Feldes, am Handy also über der Tastatur.
+  `messageSummary` in `server/chat/summary.ts`). Eine Bearbeitung behält das Kennzeichen, eine
+  ältere Nachricht bekommt es nicht nachträglich. In vertraulichen Kanälen bleibt die Spalte
+  leer, das Kennzeichen steht im verschlüsselten Inhalt (siehe
+  [Verschlüsselung](encryption.md)). Die Leiste über dem Feld (`message-format-toolbar.tsx`)
+  erscheint bei markiertem Text und liegt im Rahmen des Feldes, am Handy also über der Tastatur.
 - **Antworten im Thread:** „Antworten“ an einer Nachricht öffnet ihren Thread – auf breiten
   Bildschirmen neben dem Gespräch, am Handy statt seiner (dort ohne Tastatur, die kommt erst mit
   einem Tipp ins Feld). Antworten tragen `parent_id`, stehen
