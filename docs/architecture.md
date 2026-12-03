@@ -1090,6 +1090,21 @@ Principal-ID), die Namen holt die App wie bei den Aufgaben über die Principals.
   in `--bubble-own` (ein heller Akzentton), die der anderen links in `--bubble` unter Name und
   (ab `md`) Foto; eine Blase wird höchstens 42rem bzw. 80 % breit. Beide Töne halten mit Text,
   Links (`accent-ink`) und „bearbeitet“ (`muted`) 4,5:1 in hell und dunkel.
+- **Formatierung** (Migration `0044_green_stardust`): Neue Nachrichten tragen in der nullbaren
+  Spalte `chat_messages.format` den Wert `markdown`; ältere haben keinen und zeigen ihren Text
+  wie getippt (`segments` in `src/lib/chat.ts`). Der Parser (`src/lib/chat-format.ts`, rein, ohne
+  Paket) kennt `**fett**`, `_kursiv_` (nur an Wortgrenzen, `rechnung_2026_final.pdf` bleibt
+  Text), Zeilen mit `- ` als Liste und `[Text](URL)` mit `http`, `https` oder `mailto`. Links und
+  Erwähnungen erkennt er zuerst als feste Bausteine; Fett und Kursiv dürfen sie umschließen, nie
+  zerschneiden. Die App setzt daraus `<strong>`, `<em>`, `<ul>` und `<a>` (`formatted-text.tsx`),
+  kein HTML des Absenders. Kanalliste, Benachrichtigung, Suche (`folded`), „Antwort im Thread
+  zu“ und die Ansage für Screenreader zeigen den Text ohne Zeichen (`plainText`,
+  `messageSummary`). Eine Bearbeitung behält das Kennzeichen, eine ältere Nachricht bekommt es
+  nicht nachträglich. In vertraulichen Kanälen bleibt die Spalte leer: das Kennzeichen steht im
+  verschlüsselten Inhalt (`encodePayload`, `src/lib/sealed-chat.ts`), ältere Inhalte ohne
+  Kennzeichen lesen sich weiter wie bisher; der Server parst nie verschlüsselten Text. Die Leiste
+  über dem Feld (`message-format-toolbar.tsx`) erscheint bei markiertem Text und liegt im Rahmen
+  des Feldes, am Handy also über der Tastatur.
 - **Antworten im Thread:** „Antworten“ an einer Nachricht öffnet ihren Thread – auf breiten
   Bildschirmen neben dem Gespräch, am Handy statt seiner (dort ohne Tastatur, die kommt erst mit
   einem Tipp ins Feld). Antworten tragen `parent_id`, stehen
