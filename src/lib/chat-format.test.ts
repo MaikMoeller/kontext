@@ -1,82 +1,311 @@
 import { describe, expect, it } from "vitest";
-import { formatChatText, listSelection, safeChatHref, wrapSelection } from "./chat-format";
+import {
+  formatChatText,
+  formatSelection,
+  type InlinePart,
+  isListed,
+  isWrapped,
+  linkSelection,
+  listSelection,
+  plainChatText,
+  safeChatHref,
+  wrapSelection,
+} from "./chat-format";
 
-const anna = [{ id: "anna", name: "Anna Weber" }];
+const anna = [
+  { id: "anna", token: "@Anna Weber" },
+  { id: "anna", token: "@Anna" },
+];
 
-describe("chat formatting", () => {
-  it("formats bold, italic and lists without interpreting unfinished markers", () => {
-    expect(formatChatText("**wichtig** und _dringend_\n- eins\n- zwei\n**offen", anna)).toEqual([
-      {
-        kind: "paragraph",
-        lines: [
-          [
-            { kind: "text", text: "wichtig", bold: true, italic: false },
-            { kind: "text", text: " und ", bold: false, italic: false },
-            { kind: "text", text: "dringend", bold: false, italic: true },
-          ],
-        ],
-      },
-      {
-        kind: "list",
-        items: [
-          [{ kind: "text", text: "eins", bold: false, italic: false }],
-          [{ kind: "text", text: "zwei", bold: false, italic: false }],
-        ],
-      },
-      {
-        kind: "paragraph",
-        lines: [[{ kind: "text", text: "**offen", bold: false, italic: false }]],
-      },
+const text = (value: string, bold = false, italic = false): InlinePart => ({
+  kind: "text",
+  text: value,
+  bold,
+  italic,
+});
+const link = (value: string, href: string, bold = false, italic = false): InlinePart => ({
+  kind: "link",
+  text: value,
+  href,
+  bold,
+  italic,
+});
+const mention = (value: string, bold = false, italic = false): InlinePart => ({
+  kind: "mention",
+  text: value,
+  id: "anna",
+  bold,
+  italic,
+});
+
+/** The parts of the first line of the first block. */
+const line = (source: string): InlinePart[] => {
+  const block = formatChatText(source, anna)[0];
+  if (block?.kind !== "paragraph") throw new Error("kein Absatz");
+  return block.lines[0]!;
+};
+
+describe("bold and italic", () => {
+  it("formats **fett** and _kursiv_", () => {
+    expect(line("**wichtig** und _dringend_ jetzt")).toEqual([
+      text("wichtig", true),
+      text(" und "),
+      text("dringend", false, true),
+      text(" jetzt"),
     ]);
   });
 
-  it("recognizes links and mentions before inline markers", () => {
-    expect(
-      formatChatText("[**Plan**](https://example.test/a) @Anna _ist fertig_", anna)[0],
-    ).toEqual({
-      kind: "paragraph",
-      lines: [
-        [
-          { kind: "link", text: "**Plan**", href: "https://example.test/a" },
-          { kind: "text", text: " ", bold: false, italic: false },
-          { kind: "mention", text: "@Anna", id: "anna" },
-          { kind: "text", text: " ", bold: false, italic: false },
-          { kind: "text", text: "ist fertig", bold: false, italic: true },
-        ],
-      ],
-    });
+  it("lets one mark enclose the other", () => {
+    expect(line("**sehr _dringend_ bitte**")).toEqual([
+      text("sehr ", true),
+      text("dringend", true, true),
+      text(" bitte", true),
+    ]);
   });
 
-  it("keeps sentence punctuation outside automatic links", () => {
-    expect(formatChatText("Siehe https://example.test/plan.pdf.", anna)[0]).toEqual({
-      kind: "paragraph",
-      lines: [
-        [
-          { kind: "text", text: "Siehe ", bold: false, italic: false },
-          {
-            kind: "link",
-            text: "https://example.test/plan.pdf",
-            href: "https://example.test/plan.pdf",
-          },
-          { kind: "text", text: ".", bold: false, italic: false },
-        ],
-      ],
-    });
+  it("takes _ only at word boundaries, so file names stay text", () => {
+    expect(line("rechnung_2026_final.pdf")).toEqual([text("rechnung_2026_final.pdf")]);
+    expect(line("snake_case_name und _echt_")).toEqual([
+      text("snake_case_name und "),
+      text("echt", false, true),
+    ]);
   });
 
-  it("allows only web and mail links after URL parsing", () => {
+  it("leaves unfinished or empty marks as text", () => {
+    expect(line("**offen")).toEqual([text("**offen")]);
+    expect(line("_offen")).toEqual([text("_offen")]);
+    expect(line("zwei ** Sterne ** hier")).toEqual([text("zwei ** Sterne ** hier")]);
+    expect(line("2 * 3 * 4")).toEqual([text("2 * 3 * 4")]);
+    expect(line("____")).toEqual([text("____")]);
+  });
+
+  it("never marks across a line break", () => {
+    const [block] = formatChatText("**eins\nzwei**", anna);
+    expect(block).toEqual({
+      kind: "paragraph",
+      lines: [[text("**eins")], [text("zwei**")]],
+    });
+  });
+});
+
+describe("links and mentions are fixed building blocks", () => {
+  it("makes **Wichtig @Anna bitte** bold as a whole", () => {
+    expect(line("**Wichtig @Anna bitte**")).toEqual([
+      text("Wichtig ", true),
+      mention("@Anna", true),
+      text(" bitte", true),
+    ]);
+  });
+
+  it("lets bold and italic enclose a link", () => {
+    expect(line("**siehe https://example.test/x**")).toEqual([
+      text("siehe ", true),
+      link("https://example.test/x", "https://example.test/x", true),
+    ]);
+    expect(line("_[Plan](https://example.test/p)_")).toEqual([
+      link("Plan", "https://example.test/p", false, true),
+    ]);
+  });
+
+  it("does not format inside a URL", () => {
+    expect(line("https://example.test/a_b_c und https://example.test/_x_y")).toEqual([
+      link("https://example.test/a_b_c", "https://example.test/a_b_c"),
+      text(" und "),
+      link("https://example.test/_x_y", "https://example.test/_x_y"),
+    ]);
+    expect(line("[Datei](https://example.test/_a_)")).toEqual([
+      link("Datei", "https://example.test/_a_"),
+    ]);
+  });
+
+  it("does not cut the label of a link or a mention", () => {
+    expect(line("[a_b_c](https://example.test/x)")).toEqual([
+      link("a_b_c", "https://example.test/x"),
+    ]);
+    expect(line("**@Anna Weber**")).toEqual([mention("@Anna Weber", true)]);
+  });
+
+  it("keeps the punctuation after an automatic link outside", () => {
+    expect(line("Siehe https://example.test/plan.pdf.")).toEqual([
+      text("Siehe "),
+      link("https://example.test/plan.pdf", "https://example.test/plan.pdf"),
+      text("."),
+    ]);
+  });
+
+  it("makes mailto: a link and every other scheme plain text", () => {
+    expect(line("[Mail](mailto:anna@example.test)")).toEqual([
+      link("Mail", "mailto:anna@example.test"),
+    ]);
+    for (const source of [
+      "[klick](javascript:alert(1))",
+      "[klick](data:text/html,hallo)",
+      "[klick](ftp://example.test/x)",
+    ]) {
+      const parts = line(source);
+      expect(parts.every((part) => part.kind === "text")).toBe(true);
+      expect(parts.map((part) => part.text).join("")).toBe(source);
+    }
+  });
+
+  it("allows only web and mail addresses", () => {
     expect(safeChatHref("https://example.test/plan")).toBe("https://example.test/plan");
     expect(safeChatHref("mailto:anna@example.test")).toBe("mailto:anna@example.test");
     expect(safeChatHref("javascript:alert(1)")).toBeNull();
+    expect(safeChatHref("JaVaScRiPt:alert(1)")).toBeNull();
     expect(safeChatHref("data:text/html,hello")).toBeNull();
+    expect(safeChatHref("beispiel.de")).toBeNull();
+  });
+});
+
+describe("blocks", () => {
+  it("makes lines with '- ' a list and keeps the rest as paragraphs", () => {
+    expect(formatChatText("Liste:\n- eins\n- **zwei**\nEnde", anna)).toEqual([
+      { kind: "paragraph", lines: [[text("Liste:")]] },
+      { kind: "list", items: [[text("eins")], [text("zwei", true)]] },
+      { kind: "paragraph", lines: [[text("Ende")]] },
+    ]);
   });
 
-  it("keeps the selected text selected after inserting markers", () => {
+  it("does not take a dash without a space for a list", () => {
+    expect(formatChatText("-eins\n-", anna)).toEqual([
+      { kind: "paragraph", lines: [[text("-eins")], [text("-")]] },
+    ]);
+  });
+
+  it("keeps line breaks and empty lines", () => {
+    expect(formatChatText("a\n\nb", anna)).toEqual([
+      { kind: "paragraph", lines: [[text("a")], [], [text("b")]] },
+    ]);
+  });
+
+  it("does not let a NUL in the text pose as a building block", () => {
+    expect(line("a\u0000b")).toEqual([text("a�b")]);
+  });
+});
+
+describe("plain text for previews", () => {
+  it("drops the marks and shows a link with its label", () => {
+    expect(
+      plainChatText("**fett** und _kursiv_ [Plan](https://example.test/p)\n- eins\n- zwei"),
+    ).toBe("fett und kursiv Plan\neins\nzwei");
+  });
+
+  it("keeps mentions, addresses and file names as they are", () => {
+    expect(plainChatText("**Hallo @Anna**")).toBe("Hallo @Anna");
+    expect(plainChatText("siehe https://example.test/a_b_c.")).toBe(
+      "siehe https://example.test/a_b_c.",
+    );
+    expect(plainChatText("rechnung_2026_final.pdf, 2 * 3")).toBe("rechnung_2026_final.pdf, 2 * 3");
+    expect(plainChatText("**offen")).toBe("**offen");
+  });
+});
+
+describe("applying a format to the selection", () => {
+  it("wraps the selection and keeps it on the words", () => {
     expect(wrapSelection("Hallo Welt", 6, 10, "**")).toEqual({
       text: "Hallo **Welt**",
       start: 8,
       end: 12,
     });
-    expect(listSelection("eins\nzwei", 0, 9)).toMatchObject({ text: "- eins\n- zwei" });
+    expect(wrapSelection("Hallo Welt", 6, 10, "_")).toEqual({
+      text: "Hallo _Welt_",
+      start: 7,
+      end: 11,
+    });
+  });
+
+  it("takes the marks off again, around or inside the selection", () => {
+    expect(wrapSelection("Hallo **Welt**", 8, 12, "**")).toEqual({
+      text: "Hallo Welt",
+      start: 6,
+      end: 10,
+    });
+    expect(wrapSelection("Hallo **Welt**", 6, 14, "**")).toEqual({
+      text: "Hallo Welt",
+      start: 6,
+      end: 10,
+    });
+  });
+
+  it("knows whether the selection already has the format", () => {
+    expect(isWrapped("Hallo **Welt**", 8, 12, "**")).toBe(true);
+    expect(isWrapped("Hallo **Welt**", 6, 14, "**")).toBe(true);
+    expect(isWrapped("Hallo **Welt**", 8, 12, "_")).toBe(false);
+    expect(isWrapped("Hallo Welt", 6, 10, "**")).toBe(false);
+  });
+
+  it("does nothing without a selection", () => {
+    expect(wrapSelection("Hallo", 2, 2, "**")).toEqual({ text: "Hallo", start: 2, end: 2 });
+    expect(listSelection("Hallo", 2, 2)).toEqual({ text: "Hallo", start: 2, end: 2 });
+  });
+
+  it("turns every selected line into a list item, whole lines even for a partial selection", () => {
+    expect(listSelection("eins\nzwei", 0, 9)).toEqual({
+      text: "- eins\n- zwei",
+      start: 2,
+      end: 13,
+    });
+    expect(listSelection("eins\nzwei drei", 2, 8)).toEqual({
+      text: "- eins\n- zwei drei",
+      start: 4,
+      end: 12,
+    });
+    expect(listSelection("a\n\nb", 0, 4)).toEqual({ text: "- a\n\n- b", start: 2, end: 8 });
+  });
+
+  it("leaves the next line alone when the selection ends right after a line break", () => {
+    expect(listSelection("eins\nzwei", 0, 5)).toEqual({ text: "- eins\nzwei", start: 2, end: 7 });
+  });
+
+  it("takes the list marks off when every selected line has one", () => {
+    expect(listSelection("- eins\n- zwei", 2, 13)).toEqual({
+      text: "eins\nzwei",
+      start: 0,
+      end: 9,
+    });
+    expect(listSelection("- eins\nzwei", 0, 11)).toEqual({
+      text: "- eins\n- zwei",
+      start: 0,
+      end: 13,
+    });
+  });
+
+  it("maps strong, emphasis and list onto the right change", () => {
+    expect(formatSelection("Hallo Welt", 6, 10, "strong").text).toBe("Hallo **Welt**");
+    expect(formatSelection("Hallo Welt", 6, 10, "emphasis").text).toBe("Hallo _Welt_");
+    expect(formatSelection("Hallo Welt", 0, 10, "list").text).toBe("- Hallo Welt");
+  });
+
+  it("knows whether the selected lines are list items", () => {
+    expect(isListed("- eins\n- zwei", 2, 13)).toBe(true);
+    expect(isListed("- eins\n\n- zwei", 0, 14)).toBe(true);
+    expect(isListed("- eins\nzwei", 0, 11)).toBe(false);
+    expect(isListed("eins", 0, 4)).toBe(false);
+    expect(isListed("- eins", 3, 3)).toBe(false);
+  });
+
+  it("makes a link of the selection and an address", () => {
+    expect(linkSelection("Siehe Plan hier", 6, 10, "https://example.test/p")).toEqual({
+      text: "Siehe [Plan](https://example.test/p) hier",
+      start: 7,
+      end: 11,
+    });
+  });
+
+  it("keeps a ) in the address from ending the link early", () => {
+    expect(linkSelection("Plan", 0, 4, "https://example.test/a_(b)").text).toBe(
+      "[Plan](https://example.test/a_(b%29)",
+    );
+  });
+
+  it("makes no link of a selection that a link cannot hold", () => {
+    expect(linkSelection("a]b", 0, 3, "https://example.test/")).toEqual({
+      text: "a]b",
+      start: 0,
+      end: 3,
+    });
+    expect(linkSelection("a\nb", 0, 3, "https://example.test/").text).toBe("a\nb");
+    expect(linkSelection("Plan", 0, 4, "javascript:alert(1)").text).toBe("Plan");
   });
 });

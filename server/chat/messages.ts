@@ -69,12 +69,8 @@ export type MessageStore = {
   /** Channels where mails of this sender were shared, the latest first. */
   channelsOfParty: (party: string) => Promise<string[]>;
   get: (id: string) => Promise<Message | null>;
-  edit: (
-    id: string,
-    text: string,
-    mentions: string[],
-    format?: "markdown" | null,
-  ) => Promise<Message>;
+  /** Keeps the message's format mark. */
+  edit: (id: string, text: string, mentions: string[]) => Promise<Message>;
   /** Removes text, cards and files; the message keeps its place as "deleted". */
   remove: (id: string) => Promise<Message>;
   /** Messages in these channels whose text or card has the words, the latest first. */
@@ -221,7 +217,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
         authorId,
         text,
         format,
-        folded: foldedOf(text, cards),
+        folded: foldedOf(text, cards, format),
         mentions: JSON.stringify([...new Set(mentions)]),
         createdAt: stamp(),
         editedAt: null,
@@ -308,15 +304,18 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       );
     },
     get,
-    edit: async (id, text, mentions, format = null) => {
+    edit: async (id, text, mentions) => {
       const cards = (await cardsOf([id])).get(id) ?? [];
+      const [row] = await db
+        .select({ format: schema.chatMessages.format })
+        .from(schema.chatMessages)
+        .where(eq(schema.chatMessages.id, id));
       await db
         .update(schema.chatMessages)
         .set({
           text,
-          format,
           mentions: JSON.stringify([...new Set(mentions)]),
-          folded: foldedOf(text, cards),
+          folded: foldedOf(text, cards, row?.format === "markdown" ? "markdown" : null),
           editedAt: new Date(),
         })
         .where(eq(schema.chatMessages.id, id));

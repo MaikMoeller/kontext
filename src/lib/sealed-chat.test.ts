@@ -27,6 +27,33 @@ describe("confidential chat payload", () => {
     expect(sealedFiles(payload, [{ ...plan, name: "verschlüsselt" }])).toEqual([plan]);
   });
 
+  it("reads payloads from before the format marker as having none", () => {
+    // What older apps sealed: plain text, and JSON with files but no format.
+    const oldJson = JSON.stringify({ "kontext-sealed": 1, text: "**kein Format**", files: [plan] });
+    expect(decodePayload(oldJson)).toEqual({
+      text: "**kein Format**",
+      files: [plan],
+      format: null,
+    });
+    expect(decodePayload("**auch nicht**")).toEqual({
+      text: "**auch nicht**",
+      files: [],
+      format: null,
+    });
+    const unknown = JSON.stringify({ "kontext-sealed": 1, text: "x", format: "html", files: [] });
+    expect(decodePayload(unknown).format).toBeNull();
+  });
+
+  it("seals a marked message without files as JSON, an unmarked one as the bare text", () => {
+    expect(JSON.parse(encodePayload("**Intern**", [], "markdown"))).toEqual({
+      "kontext-sealed": 1,
+      text: "**Intern**",
+      format: "markdown",
+      files: [],
+    });
+    expect(encodePayload("Hallo", [], null)).toBe("Hallo");
+  });
+
   it("holds the format marker inside the encrypted payload", () => {
     expect(decodePayload(encodePayload("**Intern**", [], "markdown"))).toEqual({
       text: "**Intern**",

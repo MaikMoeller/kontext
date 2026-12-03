@@ -221,4 +221,38 @@ describe("message formatting marker", () => {
     expect(newMessageSchema.parse({ text: "Alt" }).format).toBeNull();
     expect(newMessageSchema.safeParse({ text: "Alt", format: "html" }).success).toBe(false);
   });
+
+  it("shows a marked message in previews without its marks, an older one as it is", () => {
+    const text = "**Plan** _fertig_, siehe [Liste](https://example.test/l)\n- eins";
+    const none = { files: [], cards: [] };
+    expect(messageSummary({ ...none, text, format: "markdown" })).toBe(
+      "Plan fertig, siehe Liste\neins",
+    );
+    expect(messageSummary({ ...none, text })).toBe(text);
+    expect(messageSummary({ ...none, text, format: null })).toBe(text);
+  });
+
+  it("keeps the marks out of the push notification and its length", () => {
+    const notice = chatNotice(
+      { id: "c1", kind: "channel" },
+      { id: "m1", text: "**Rohr** bestellt", format: "markdown", files: [], cards: [] },
+      "Max",
+      "#lager",
+    );
+    expect(notice.body).toBe("Rohr bestellt");
+  });
+
+  it("searches a marked message by its words, not by its marks", async () => {
+    const { foldedOf } = await import("./message-parts");
+    expect(foldedOf("**Rohr** DN 50 _morgen_", [], "markdown")).toBe("rohr dn 50 morgen");
+    expect(foldedOf("**Rohr** DN 50 _morgen_", [])).toBe("**rohr** dn 50 _morgen_");
+    expect(foldedOf("**Rohr** [Liste](https://example.test/l)", [], "markdown")).toBe("rohr liste");
+  });
+
+  it("names a confidential message as such, marked or not", () => {
+    const armored = "-----BEGIN PGP MESSAGE-----\n\nwcBMA\n-----END PGP MESSAGE-----";
+    expect(messageSummary({ text: armored, format: "markdown", files: [], cards: [] })).toBe(
+      "Vertrauliche Nachricht",
+    );
+  });
 });

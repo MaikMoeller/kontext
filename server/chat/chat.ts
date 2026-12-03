@@ -4,6 +4,7 @@
  * Pure.
  */
 import { z } from "zod";
+import { plainChatText } from "../../src/lib/chat-format";
 
 /**
  * - team: #allgemein, everyone of the company;
@@ -117,6 +118,11 @@ export type Message = {
   alsoInChannel: boolean;
   authorId: string;
   text: string;
+  /**
+   * `markdown` for messages sent with the small formatter (src/lib/chat-format.ts); older ones
+   * have none and show as typed. In a confidential channel the mark lives inside the encrypted
+   * text (src/lib/sealed-chat.ts), so this stays null.
+   */
   format?: "markdown" | null;
   mentions: string[];
   files: ChatFile[];
@@ -138,11 +144,15 @@ export const isSealed = (text: string): boolean => text.startsWith("-----BEGIN P
 export const SEALED_SUMMARY = "Vertrauliche Nachricht";
 export const VOICE_SUMMARY = "Sprachnachricht";
 
+/** The text without the marks of the formatter, as previews, notifications and the search use it. */
+export const plainText = (message: Pick<Message, "text" | "format">): string =>
+  message.format === "markdown" ? plainChatText(message.text) : message.text;
+
 /** What a message is about in one line: its text, else its card or file. */
 export const messageSummary = (
-  message: Pick<Message, "text" | "files" | "cards"> & { call?: CallRecord | null },
+  message: Pick<Message, "text" | "format" | "files" | "cards"> & { call?: CallRecord | null },
 ): string =>
-  (isSealed(message.text) ? SEALED_SUMMARY : message.text) ||
+  (isSealed(message.text) ? SEALED_SUMMARY : plainText(message)) ||
   message.cards[0]?.label ||
   (message.files[0] && isVoice(message.files[0].type) ? VOICE_SUMMARY : message.files[0]?.name) ||
   (message.call ? callSummary(message.call) : "");
@@ -268,9 +278,10 @@ export const newMessageSchema = z
 export type NewMessage = z.input<typeof newMessageSchema>;
 
 export const readSchema = z.object({ at: z.string().datetime() });
+
+/** An edit keeps the format mark the message was sent with; it cannot be added later. */
 export const editMessageSchema = z.object({
   text: z.string().trim().min(1).max(4000),
-  format: z.literal("markdown").nullable().default(null),
   mentions: z.array(person).max(50).default([]),
 });
 
@@ -379,7 +390,9 @@ export const channelLabel = (
 /** The notification for a message: who wrote, where, and what. */
 export const chatNotice = (
   channel: Pick<Channel, "id" | "kind">,
-  message: Pick<Message, "id" | "text" | "files" | "cards"> & { parentId?: string | null },
+  message: Pick<Message, "id" | "text" | "format" | "files" | "cards"> & {
+    parentId?: string | null;
+  },
   author: string,
   where: string,
 ) => {

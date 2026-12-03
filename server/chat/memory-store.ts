@@ -11,6 +11,7 @@ import {
   fold,
   type Message,
   messageSummary,
+  plainText,
   toggleReaction,
 } from "./chat";
 import type { ChatFiles, StoredFile } from "./files";
@@ -184,7 +185,9 @@ const createMessages = (files: ChatFiles, now: Clock) => {
           (m) =>
             channelIds.includes(m.channelId) &&
             !m.deleted &&
-            fold(`${m.text} ${m.cards.map((card) => card.label).join(" ")}`).includes(fold(words)),
+            fold(`${plainText(m)} ${m.cards.map((card) => card.label).join(" ")}`).includes(
+              fold(words),
+            ),
         )
         .reverse()
         .slice(0, limit),

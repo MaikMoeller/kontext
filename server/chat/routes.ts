@@ -280,12 +280,7 @@ export const createChatRoutes = ({
     if (own.channel.confidential && !fitsConfidential(parsed.data)) {
       return c.json({ error: NOT_SEALED }, 400);
     }
-    const message = await messages.edit(
-      own.message.id,
-      parsed.data.text,
-      parsed.data.mentions,
-      own.channel.confidential ? null : parsed.data.format,
-    );
+    const message = await messages.edit(own.message.id, parsed.data.text, parsed.data.mentions);
     changed(own.channel, message);
     return c.json({ message });
   });

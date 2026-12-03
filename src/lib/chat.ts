@@ -5,6 +5,7 @@
  */
 import { m } from "@/paraglide/messages";
 import type { Channel, ChannelSummary, Message } from "../../server/chat/chat";
+import type { MentionToken } from "./chat-format";
 import { dateKey } from "./jscalendar";
 
 export type { MailCopy, Reaction, Replies } from "../../server/chat/chat";
@@ -158,18 +159,21 @@ const links = (text: string): Segment[] => {
   return parts;
 };
 
+/** "@Anna Weber" and "@Anna" for each person, the longest first so "@Anna Weber" is not cut to "@Anna". */
+export const mentionTokens = (mentioned: Person[]): MentionToken[] =>
+  mentioned
+    .flatMap((person) => [
+      { id: person.id, token: `@${person.name}` },
+      { id: person.id, token: `@${firstName(person.name)}` },
+    ])
+    .sort((a, b) => b.token.length - a.token.length);
+
 /**
  * The text in parts: links, and "@Anna" or "@Anna Weber" for the people the message mentions
  * (names of people it does not mention stay plain text).
  */
 export const segments = (text: string, mentioned: Person[]): Segment[] => {
-  const names = mentioned
-    .flatMap((person) => [
-      { id: person.id, token: `@${person.name}` },
-      { id: person.id, token: `@${firstName(person.name)}` },
-    ])
-    // The longest first, so "@Anna Weber" is not cut to "@Anna".
-    .sort((a, b) => b.token.length - a.token.length);
+  const names = mentionTokens(mentioned);
   const parts: Segment[] = [];
   let rest = text;
   while (rest) {
