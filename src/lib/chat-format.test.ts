@@ -228,6 +228,22 @@ describe("applying a format to the selection", () => {
     });
   });
 
+  it("keeps the marks off the spaces at the ends of the selection", () => {
+    // A double click on Windows selects the word with the space after it.
+    const next = wrapSelection("hallo welt", 0, 6, "**");
+    expect(next).toEqual({ text: "**hallo** welt", start: 2, end: 7 });
+    expect(line(next.text)).toEqual([text("hallo", true), text(" welt")]);
+    expect(wrapSelection("a  b", 1, 3, "_")).toEqual({ text: "a  b", start: 1, end: 3 });
+  });
+
+  it("takes the marks off a selection that has spaces at its ends, too", () => {
+    expect(wrapSelection("**hallo** welt", 0, 10, "**")).toEqual({
+      text: "hallo welt",
+      start: 0,
+      end: 5,
+    });
+  });
+
   it("knows whether the selection already has the format", () => {
     expect(isWrapped("Hallo **Welt**", 8, 12, "**")).toBe(true);
     expect(isWrapped("Hallo **Welt**", 6, 14, "**")).toBe(true);

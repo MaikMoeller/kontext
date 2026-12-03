@@ -10,13 +10,12 @@ import {
   directKey,
   fold,
   type Message,
-  messageSummary,
-  plainText,
   toggleReaction,
 } from "./chat";
 import type { ChatFiles, StoredFile } from "./files";
 import type { MessageStore } from "./messages";
 import type { ChatStore } from "./store";
+import { messageSummary, plainText } from "./summary";
 
 /** Without a read mark, only this much counts as unread (store.ts). */
 const UNREAD_WITHOUT_MARK_MS = 7 * 86_400_000;

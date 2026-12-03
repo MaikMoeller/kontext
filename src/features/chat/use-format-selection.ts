@@ -9,6 +9,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -24,18 +25,25 @@ import {
 export type FormatKind = "strong" | "emphasis" | "list";
 type Range = { start: number; end: number };
 
-export const useFormatSelection = ({
-  field,
-  text,
-  apply,
-}: {
-  field: RefObject<HTMLTextAreaElement | null>;
-  text: string;
-  apply: (next: TextSelection) => void;
-}) => {
+/**
+ * Where the cursor or selection goes once the changed text is on screen (after picking a person
+ * or applying a format): set before paint, so nothing typed meanwhile lands at the old place.
+ */
+export const useMoveSelection = (field: RefObject<HTMLTextAreaElement | null>) => {
+  const move = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const range = move.current;
+    if (!range || !field.current) return;
+    move.current = null;
+    field.current.focus();
+    field.current.setSelectionRange(...range);
+  });
+  return move;
+};
+
+/** Where the selection in the field is, kept up to date, and the live one while the field has focus. */
+const useSelectionRange = (field: RefObject<HTMLTextAreaElement | null>, text: string) => {
   const [range, setRange] = useState<Range>({ start: 0, end: 0 });
-  // Focus within the field and its bar: the bar goes when one leaves both.
-  const [focused, setFocused] = useState(false);
   const latest = useRef(range);
   latest.current = range;
 
@@ -64,15 +72,28 @@ export const useFormatSelection = ({
       ? { start: element.selectionStart, end: element.selectionEnd }
       : latest.current;
   };
+  return { range, latest, track, current };
+};
+
+export const useFormatSelection = ({
+  field,
+  text,
+  apply,
+}: {
+  field: RefObject<HTMLTextAreaElement | null>;
+  text: string;
+  apply: (next: TextSelection) => void;
+}) => {
+  const { range, latest, track, current } = useSelectionRange(field, text);
+  // Focus within the field and its bar: the bar goes when one leaves both.
+  const [focused, setFocused] = useState(false);
 
   const run = (make: (range: Range) => TextSelection) => {
     const next = make(current());
-    if (next.text === text) return;
-    apply(next);
+    if (next.text !== text) apply(next);
   };
 
   const selected = range.end > range.start;
-  const label = text.slice(range.start, range.end);
   return {
     toolbar: {
       visible: focused && selected,
@@ -81,7 +102,7 @@ export const useFormatSelection = ({
         emphasis: isWrapped(text, range.start, range.end, "_"),
         list: isListed(text, range.start, range.end),
       },
-      linkable: canLink(label),
+      linkable: canLink(text.slice(range.start, range.end)),
       onFormat: (kind: FormatKind) => run((r) => formatSelection(text, r.start, r.end, kind)),
       onLink: (url: string) => run((r) => linkSelection(text, r.start, r.end, url)),
       onLinkClosed: () => {

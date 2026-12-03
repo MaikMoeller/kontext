@@ -5,16 +5,9 @@
 import { and, asc, count, eq, inArray, isNotNull, isNull, lt, max, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import * as schema from "../db/schema";
-import {
-  type Card,
-  fold,
-  isSealed,
-  type Message,
-  plainText,
-  type Reaction,
-  type Replies,
-} from "./chat";
+import { type Card, fold, isSealed, type Message, type Reaction, type Replies } from "./chat";
 import type { ChatFiles } from "./files";
+import { plainText } from "./summary";
 
 /** The text the search looks through: the message and the titles of its cards. */
 export const foldedOf = (

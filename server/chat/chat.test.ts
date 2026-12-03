@@ -3,11 +3,9 @@ import {
   canSee,
   channelLabel,
   channelName,
-  chatNotice,
   directKey,
   fitsConfidential,
   fold,
-  messageSummary,
   newChannelSchema,
   newMessageSchema,
   notifyWho,
@@ -17,6 +15,7 @@ import {
   toggleReaction,
   voiceType,
 } from "./chat";
+import { chatNotice, messageSummary } from "./summary";
 
 const jonas = { me: "jonas", accountIds: ["jonas", "info"] };
 const max = { me: "max", accountIds: ["max"] };

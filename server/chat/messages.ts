@@ -6,14 +6,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import * as schema from "../db/schema";
-import {
-  type CallRecord,
-  type Card,
-  fold,
-  MAIL_COPY_TYPE,
-  type Message,
-  messageSummary,
-} from "./chat";
+import { type CallRecord, type Card, fold, MAIL_COPY_TYPE, type Message } from "./chat";
 import type { ChatFiles } from "./files";
 import {
   foldedOf,
@@ -23,6 +16,7 @@ import {
   setReaction,
   threadPeople,
 } from "./message-parts";
+import { messageSummary } from "./summary";
 
 export type NewPost = {
   channelId: string;

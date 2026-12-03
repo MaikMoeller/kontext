@@ -12,7 +12,6 @@ import {
   canSee,
   channelLabel,
   channelPatchSchema,
-  chatNotice,
   editMessageSchema,
   fitsConfidential,
   type Message,
@@ -32,6 +31,7 @@ import { createFileRoutes } from "./file-routes";
 import type { ChatFiles } from "./files";
 import type { MessageStore } from "./messages";
 import type { ChatStore } from "./store";
+import { chatNotice } from "./summary";
 import { createThreadRoutes, publishChanged } from "./thread-routes";
 
 export type ChatDeps = {

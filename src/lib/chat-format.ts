@@ -221,6 +221,15 @@ const ordered = (start: number, end: number): [number, number] => [
   Math.max(start, end),
 ];
 
+/** The selection without the spaces and line breaks at its ends: a mark must touch a word. */
+const withoutEdgeSpaces = (text: string, from: number, to: number): [number, number] => {
+  let start = from;
+  let end = to;
+  while (start < end && /\s/.test(text[start]!)) start++;
+  while (end > start && /\s/.test(text[end - 1]!)) end--;
+  return [start, end];
+};
+
 /** Whether the marks are part of the selection itself, at its two ends. */
 const marksInside = (text: string, from: number, to: number, mark: string): boolean => {
   const inside = text.slice(from, to);
@@ -232,7 +241,7 @@ const marksAround = (text: string, from: number, to: number, mark: string): bool
 
 /** Whether the selection is already in the marks, around it or at its two ends. */
 export const isWrapped = (text: string, start: number, end: number, mark: string): boolean => {
-  const [from, to] = ordered(start, end);
+  const [from, to] = withoutEdgeSpaces(text, ...ordered(start, end));
   return from !== to && (marksInside(text, from, to, mark) || marksAround(text, from, to, mark));
 };
 
@@ -243,8 +252,8 @@ export const wrapSelection = (
   end: number,
   mark: string,
 ): TextSelection => {
-  const [from, to] = ordered(start, end);
-  if (from === to) return { text, start: from, end: to };
+  const [from, to] = withoutEdgeSpaces(text, ...ordered(start, end));
+  if (from === to) return { text, start, end };
   if (!isWrapped(text, from, to, mark)) {
     return {
       text: `${text.slice(0, from)}${mark}${text.slice(from, to)}${mark}${text.slice(to)}`,

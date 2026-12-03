@@ -1098,8 +1098,8 @@ Principal-ID), die Namen holt die App wie bei den Aufgaben über die Principals.
   Erwähnungen erkennt er zuerst als feste Bausteine; Fett und Kursiv dürfen sie umschließen, nie
   zerschneiden. Die App setzt daraus `<strong>`, `<em>`, `<ul>` und `<a>` (`formatted-text.tsx`),
   kein HTML des Absenders. Kanalliste, Benachrichtigung, Suche (`folded`), „Antwort im Thread
-  zu“ und die Ansage für Screenreader zeigen den Text ohne Zeichen (`plainText`,
-  `messageSummary`). Eine Bearbeitung behält das Kennzeichen, eine ältere Nachricht bekommt es
+  zu“ und die Ansage für Screenreader zeigen den Text ohne Zeichen (`plainText` und
+  `messageSummary` in `server/chat/summary.ts`). Eine Bearbeitung behält das Kennzeichen, eine ältere Nachricht bekommt es
   nicht nachträglich. In vertraulichen Kanälen bleibt die Spalte leer: das Kennzeichen steht im
   verschlüsselten Inhalt (`encodePayload`, `src/lib/sealed-chat.ts`), ältere Inhalte ohne
   Kennzeichen lesen sich weiter wie bisher; der Server parst nie verschlüsselten Text. Die Leiste

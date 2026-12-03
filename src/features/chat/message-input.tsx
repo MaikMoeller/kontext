@@ -5,7 +5,7 @@
  * messages (on a phone the microphone stands where "Senden" does while there is nothing to send).
  */
 import { AtSign, Camera, Link2, Mic, Paperclip, Plus, SendHorizontal } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
@@ -24,7 +24,7 @@ import { InputTray } from "./input-tray";
 import { LinkPicker, useLinkTitle } from "./link-picker";
 import { MessageFormatToolbar } from "./message-format-toolbar";
 import type { Attachments } from "./use-attachments";
-import { useFormatSelection } from "./use-format-selection";
+import { useFormatSelection, useMoveSelection } from "./use-format-selection";
 import { useVoiceRecorder } from "./use-voice-recorder";
 import { VoiceRecordButton } from "./voice-record-button";
 import { VoiceRecorderBar } from "./voice-recorder-bar";
@@ -64,15 +64,7 @@ export const MessageInput = ({
   const [picked, setPicked] = useState<Person[]>([]);
   const [highlight, setHighlight] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  // Set before paint, so nothing typed meanwhile lands at the old place.
-  const moveSelection = useRef<[number, number] | null>(null);
-  useLayoutEffect(() => {
-    const range = moveSelection.current;
-    if (!range || !field.current) return;
-    moveSelection.current = null;
-    field.current.focus();
-    field.current.setSelectionRange(...range);
-  });
+  const moveSelection = useMoveSelection(field);
 
   const query = dismissed ? null : mentionQuery(text, caret);
   const suggestions = query === null ? [] : mentionSuggestions(people, query, me);
