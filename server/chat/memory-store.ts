@@ -81,6 +81,11 @@ const createFiles = () => {
   return { files, stored, blobs, removedChannels };
 };
 
+const matchesQuery = (m: Message, channelIds: string[], words: string) =>
+  channelIds.includes(m.channelId) &&
+  !m.deleted &&
+  fold(`${plainText(m)} ${m.cards.map((card) => card.label).join(" ")}`).includes(fold(words));
+
 const createMessages = (files: ChatFiles, now: Clock) => {
   const messages: Message[] = [];
   /** What the channel itself shows: its own messages and answers shown there too. */
@@ -180,14 +185,7 @@ const createMessages = (files: ChatFiles, now: Clock) => {
     },
     search: async (channelIds, words, limit) =>
       messages
-        .filter(
-          (m) =>
-            channelIds.includes(m.channelId) &&
-            !m.deleted &&
-            fold(`${plainText(m)} ${m.cards.map((card) => card.label).join(" ")}`).includes(
-              fold(words),
-            ),
-        )
+        .filter((m) => matchesQuery(m, channelIds, words))
         .reverse()
         .slice(0, limit),
     discussed: async (ref, threadId) =>

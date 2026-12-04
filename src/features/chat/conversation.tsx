@@ -21,7 +21,7 @@ import { newestActivity, retentionText } from "@/lib/chat-threads";
 import { cn } from "@/lib/cn";
 import { m } from "@/paraglide/messages";
 import { useUnlockedKey } from "../pgp/queries";
-import { useChatActions } from "./actions";
+import { editInput, useChatActions } from "./actions";
 import { ChannelMenu } from "./channel-menu";
 import { ChangedKeys, ConfidentialUnlock, useSeal } from "./confidential";
 import { useKeepScrollPlace, useMarkRead, useShowMessage } from "./conversation-hooks";
@@ -289,14 +289,7 @@ export const Conversation = ({
                   onReply={(message) => openThread(message.parentId ?? message.id)}
                   parentOf={(id) => messages.find((message) => message.id === id)}
                   onEdit={(message, text, mentions) =>
-                    actions.edit.mutate({
-                      id: message.id,
-                      channelId: message.channelId,
-                      text,
-                      mentions,
-                      files: message.files,
-                      format: message.format,
-                    })
+                    actions.edit.mutate(editInput(message, text, mentions))
                   }
                   onDelete={(message) => {
                     if (window.confirm(m.chat_delete_message_confirm())) {

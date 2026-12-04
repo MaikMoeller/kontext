@@ -32,25 +32,52 @@ const patchChannel = (
       : data,
   );
 
+export type EditInput = {
+  id: string;
+  channelId: string;
+  text: string;
+  mentions: string[];
+  /** In a confidential channel the files' names go inside the text again. */
+  files?: ChatFile[];
+  /** Only for a confidential channel, where the mark goes inside the sealed text; else the server keeps it. */
+  format?: "markdown" | null;
+};
+
+/** Builds the edit payload for a message while keeping its files and format mark. */
+export const editInput = (message: Message, text: string, mentions: string[]): EditInput => ({
+  id: message.id,
+  channelId: message.channelId,
+  text,
+  mentions,
+  files: message.files,
+  format: message.format,
+});
+
+/** A confidential channel's text goes encrypted (src/features/chat/confidential.tsx). */
+const sealMessageText = async (
+  queryClient: QueryClient,
+  channelId: string,
+  text: string,
+  files: ChatFile[] = [],
+  format: "markdown" | null = null,
+) => {
+  const confidential = queryClient
+    .getQueryData<ChannelsData>(CHANNELS_KEY)
+    ?.channels.find((candidate) => candidate.id === channelId)?.confidential;
+  if (!confidential) return text;
+  const { sealText } = await import("./confidential");
+  return sealText(queryClient, channelId, text, files, format);
+};
+
 export const useChatActions = (me: string) => {
   const queryClient = useQueryClient();
   const refreshChannels = () => queryClient.invalidateQueries({ queryKey: CHANNELS_KEY });
-  const confidential = (channelId: string) =>
-    queryClient
-      .getQueryData<ChannelsData>(CHANNELS_KEY)
-      ?.channels.find((candidate) => candidate.id === channelId)?.confidential;
-
-  /** A confidential channel's text goes encrypted (src/features/chat/confidential.tsx). */
-  const textFor = async (
+  const textFor = (
     channelId: string,
     text: string,
     files: ChatFile[] = [],
     format: "markdown" | null = null,
-  ) => {
-    if (!confidential(channelId)) return text;
-    const { sealText } = await import("./confidential");
-    return sealText(queryClient, channelId, text, files, format);
-  };
+  ) => sealMessageText(queryClient, channelId, text, files, format);
 
   const post = useMutation({
     // Everything newly sent is marked, so the formatting shows. In a confidential channel the
@@ -160,23 +187,7 @@ export const useChatActions = (me: string) => {
   const replaced = (message: Message) => addMessage(queryClient, message);
 
   const edit = useMutation({
-    mutationFn: async ({
-      id,
-      channelId,
-      text,
-      mentions,
-      files = [],
-      format = null,
-    }: {
-      id: string;
-      channelId: string;
-      text: string;
-      mentions: string[];
-      /** In a confidential channel the files' names go inside the text again. */
-      files?: ChatFile[];
-      /** Only for a confidential channel, where the mark goes inside the sealed text; else the server keeps it. */
-      format?: "markdown" | null;
-    }) =>
+    mutationFn: async ({ id, channelId, text, mentions, files = [], format = null }: EditInput) =>
       (
         await send<{ message: Message }>("PATCH", `/messages/${encodeURIComponent(id)}`, {
           text: await textFor(channelId, text, files, format),

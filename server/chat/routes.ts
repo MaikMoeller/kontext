@@ -62,6 +62,20 @@ export const viewerOf = (accounts: SessionAccount[]): Viewer | null => {
   return me ? { me, accountIds: accounts.map((account) => account.id) } : null;
 };
 
+const buildPost = (
+  channel: Channel,
+  authorId: string,
+  data: { format?: "markdown" | null } & Omit<
+    Parameters<MessageStore["post"]>[0],
+    "channelId" | "authorId" | "format"
+  >,
+) => ({
+  ...data,
+  format: channel.confidential ? null : data.format,
+  channelId: channel.id,
+  authorId,
+});
+
 export const createChatRoutes = ({
   store,
   messages,
@@ -209,12 +223,7 @@ export const createChatRoutes = ({
     if (parsed.data.parentId && (!parent || parent.channelId !== channel.id || parent.parentId)) {
       return c.json({ error: "Unbekannte Nachricht" }, 404);
     }
-    const message = await messages.post({
-      ...parsed.data,
-      format: channel.confidential ? null : parsed.data.format,
-      channelId: channel.id,
-      authorId: viewer.me,
-    });
+    const message = await messages.post(buildPost(channel, viewer.me, parsed.data));
     // What one writes oneself is read.
     await store.markRead(channel.id, viewer.me, new Date(message.createdAt));
     hub.publish({ type: "message", channelId: channel.id, message }, (other) =>

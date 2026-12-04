@@ -103,6 +103,31 @@ const toCard = ({
   copyId,
 });
 
+const formatOf = (value: string | null | undefined): "markdown" | null =>
+  value === "markdown" ? "markdown" : null;
+
+const updateMessageRow = async (
+  db: Db,
+  id: string,
+  text: string,
+  mentions: string[],
+  cards: Card[],
+) => {
+  const [row] = await db
+    .select({ format: schema.chatMessages.format })
+    .from(schema.chatMessages)
+    .where(eq(schema.chatMessages.id, id));
+  await db
+    .update(schema.chatMessages)
+    .set({
+      text,
+      mentions: JSON.stringify([...new Set(mentions)]),
+      folded: foldedOf(text, cards, formatOf(row?.format)),
+      editedAt: new Date(),
+    })
+    .where(eq(schema.chatMessages.id, id));
+};
+
 export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
   // Messages never share a millisecond, so "before" pages cleanly.
   let lastStamp = 0;
@@ -142,7 +167,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       alsoInChannel: row.alsoInChannel,
       authorId: row.authorId,
       text: row.text,
-      format: row.format === "markdown" ? "markdown" : null,
+      format: formatOf(row.format),
       mentions: JSON.parse(row.mentions) as string[],
       // A mail's copy belongs to its card, not among the files.
       files: (attached.get(row.id) ?? []).filter((file) => file.type !== MAIL_COPY_TYPE),
@@ -299,20 +324,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
     },
     get,
     edit: async (id, text, mentions) => {
-      const cards = (await cardsOf([id])).get(id) ?? [];
-      const [row] = await db
-        .select({ format: schema.chatMessages.format })
-        .from(schema.chatMessages)
-        .where(eq(schema.chatMessages.id, id));
-      await db
-        .update(schema.chatMessages)
-        .set({
-          text,
-          mentions: JSON.stringify([...new Set(mentions)]),
-          folded: foldedOf(text, cards, row?.format === "markdown" ? "markdown" : null),
-          editedAt: new Date(),
-        })
-        .where(eq(schema.chatMessages.id, id));
+      await updateMessageRow(db, id, text, mentions, (await cardsOf([id])).get(id) ?? []);
       return (await get(id))!;
     },
     remove: async (id) => {
