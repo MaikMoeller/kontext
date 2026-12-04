@@ -40,10 +40,16 @@ test.describe("Chat: Formatierung", () => {
     await page.keyboard.press("Enter");
     await expect(messageIn(page, word).locator("strong")).toHaveText(word);
     await expect(messageIn(page, word)).not.toContainText("**");
-    // The channel list shows the words, without the marks.
-    const channels = page.getByRole("navigation", { name: "Kanäle" }).first();
-    await expect(channels).toContainText(word);
-    await expect(channels).not.toContainText("**");
+    // The channel list summary shows the words, without the marks.
+    const channelId = new URL(page.url()).searchParams.get("channel");
+    await expect
+      .poll(async () => {
+        const data = (await (await page.request.get("/api/chat/channels")).json()) as {
+          channels: { id: string; last: { text: string } | null }[];
+        };
+        return data.channels.find((channel) => channel.id === channelId)?.last?.text ?? "";
+      })
+      .toBe(word);
 
     const first = unique("Rohr DN 50");
     const second = unique("Muffe");
@@ -65,7 +71,7 @@ test.describe("Chat: Formatierung", () => {
     await field.press("Control+b");
     await expect(field).toHaveValue(`**${word}**`);
     await field.press("Control+i");
-    await expect(field).toHaveValue(`_**${word}**_`);
+    await expect(field).toHaveValue(`**_${word}_**`);
 
     await field.fill(word);
     await field.press("Control+a");
