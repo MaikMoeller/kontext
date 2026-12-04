@@ -264,7 +264,8 @@ markieren („Neue Nachricht“ → „Vertraulich – Ende-zu-Ende verschlüsse
   kann mitlesen.
 - Fotos und Dateien gehen genauso verschlüsselt hoch (`kind=sealed`); der Server kennt sie nur
   als „verschlüsselt“, ihre echten Namen und Typen stehen im verschlüsselten Text der Nachricht
-  (`src/lib/sealed-chat.ts`). Kleine Vorschaubilder gibt es dort nicht, die Fotos werden (wie
+  (`src/lib/sealed-chat.ts`); dort steht auch das Kennzeichen, dass die Nachricht Fett, Kursiv,
+  Liste und Link verwendet (`format`), nie als offene Spalte. Kleine Vorschaubilder gibt es dort nicht, die Fotos werden (wie
   sonst auch) vor dem Hochladen verkleinert.
 - **Anrufe** in einer vertraulichen Unterhaltung gehen Ende-zu-Ende verschlüsselt (LiveKit E2EE):
   Wer zuerst beitritt, macht einen zufälligen Schlüssel für den Anruf, verschlüsselt ihn an die

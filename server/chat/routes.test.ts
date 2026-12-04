@@ -214,6 +214,48 @@ describe("/api/chat", () => {
     expect(max.filter((event) => event.type === "changed")).toHaveLength(2);
   });
 
+  it("keeps the format mark of a message through saving, editing and the previews", async () => {
+    const { send, bodies } = setup();
+    // A direct conversation tells the other person, so the notification text can be seen.
+    const { body } = await send("POST", "/direct", { members: ["anna"] });
+    const path = `/channels/${body.channel.id}/messages`;
+    const plain = await send("POST", path, { text: "**alt** gesendet" });
+    expect(plain.body.message.format ?? null).toBeNull();
+    const posted = await send("POST", path, { text: "**Rohr** DN 50", format: "markdown" });
+    expect(posted.status).toBe(201);
+    expect(posted.body.message.format).toBe("markdown");
+    expect(bodies.at(-1)).toBe("Rohr DN 50");
+    // The latest first, as the app reverses them.
+    const listed = (await send("GET", path)).body.messages;
+    expect(listed.map((message) => message.format ?? null)).toEqual(["markdown", null]);
+    // The author edits: a marked message stays marked, an older one cannot become marked.
+    const edited = await send("PATCH", `/messages/${posted.body.message.id}`, {
+      text: "**Rohr** DN 80",
+    });
+    expect(edited.body.message.format).toBe("markdown");
+    const older = await send("PATCH", `/messages/${plain.body.message.id}`, {
+      text: "**alt** geändert",
+      format: "markdown",
+    });
+    expect(older.body.message.format ?? null).toBeNull();
+    // The search looks at the words, not at the marks.
+    expect((await send("GET", "/search?q=DN%2080")).body.messages).toHaveLength(1);
+    expect((await send("GET", "/search?q=**Rohr")).body.messages).toHaveLength(0);
+  });
+
+  it("does not take the format mark in a confidential channel, where it lives inside the text", async () => {
+    const { send } = setup();
+    const sealed = (await send("POST", "/direct", { members: ["anna"], confidential: true })).body
+      .channel;
+    const armored = "-----BEGIN PGP MESSAGE-----\n\nwcBMA…\n-----END PGP MESSAGE-----";
+    const posted = await send("POST", `/channels/${sealed.id}/messages`, {
+      text: armored,
+      format: "markdown",
+    });
+    expect(posted.status).toBe(201);
+    expect(posted.body.message.format ?? null).toBeNull();
+  });
+
   it("searches only in channels one sees", async () => {
     const { send, as } = setup();
     const { body } = await send("POST", "/channels", { name: "intern", members: [] });

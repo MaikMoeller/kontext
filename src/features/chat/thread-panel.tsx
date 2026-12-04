@@ -13,7 +13,7 @@ import { useMediaQuery } from "@/components/use-media-query";
 import { type ChannelSummary, firstName, type Message, timeline } from "@/lib/chat";
 import { m } from "@/paraglide/messages";
 import { useUnlockedKey } from "../pgp/queries";
-import { useChatActions } from "./actions";
+import { editInput, useChatActions } from "./actions";
 import { ConfidentialUnlock, useSeal } from "./confidential";
 import { MessageInput } from "./message-input";
 import { Run } from "./message-run";
@@ -68,13 +68,7 @@ export const ThreadPanel = ({
     onMakeTask,
     onReact: react,
     onEdit: (message: Message, text: string, mentions: string[]) =>
-      actions.edit.mutate({
-        id: message.id,
-        channelId: message.channelId,
-        text,
-        mentions,
-        files: message.files,
-      }),
+      actions.edit.mutate(editInput(message, text, mentions)),
     onDelete: (message: Message) => {
       if (window.confirm(m.chat_delete_message_confirm())) actions.remove.mutate(message.id);
     },

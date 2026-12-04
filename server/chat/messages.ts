@@ -6,14 +6,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import * as schema from "../db/schema";
-import {
-  type CallRecord,
-  type Card,
-  fold,
-  MAIL_COPY_TYPE,
-  type Message,
-  messageSummary,
-} from "./chat";
+import { type CallRecord, type Card, fold, MAIL_COPY_TYPE, type Message } from "./chat";
 import type { ChatFiles } from "./files";
 import {
   foldedOf,
@@ -23,6 +16,7 @@ import {
   setReaction,
   threadPeople,
 } from "./message-parts";
+import { messageSummary } from "./summary";
 
 export type NewPost = {
   channelId: string;
@@ -32,6 +26,7 @@ export type NewPost = {
   alsoInChannel?: boolean;
   authorId: string;
   text: string;
+  format?: "markdown" | null;
   mentions: string[];
   cards: Card[];
   fileIds: string[];
@@ -68,6 +63,7 @@ export type MessageStore = {
   /** Channels where mails of this sender were shared, the latest first. */
   channelsOfParty: (party: string) => Promise<string[]>;
   get: (id: string) => Promise<Message | null>;
+  /** Keeps the message's format mark. */
   edit: (id: string, text: string, mentions: string[]) => Promise<Message>;
   /** Removes text, cards and files; the message keeps its place as "deleted". */
   remove: (id: string) => Promise<Message>;
@@ -106,6 +102,31 @@ const toCard = ({
   detail,
   copyId,
 });
+
+const formatOf = (value: string | null | undefined): "markdown" | null =>
+  value === "markdown" ? "markdown" : null;
+
+const updateMessageRow = async (
+  db: Db,
+  id: string,
+  text: string,
+  mentions: string[],
+  cards: Card[],
+) => {
+  const [row] = await db
+    .select({ format: schema.chatMessages.format })
+    .from(schema.chatMessages)
+    .where(eq(schema.chatMessages.id, id));
+  await db
+    .update(schema.chatMessages)
+    .set({
+      text,
+      mentions: JSON.stringify([...new Set(mentions)]),
+      folded: foldedOf(text, cards, formatOf(row?.format)),
+      editedAt: new Date(),
+    })
+    .where(eq(schema.chatMessages.id, id));
+};
 
 export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
   // Messages never share a millisecond, so "before" pages cleanly.
@@ -146,6 +167,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       alsoInChannel: row.alsoInChannel,
       authorId: row.authorId,
       text: row.text,
+      format: formatOf(row.format),
       mentions: JSON.parse(row.mentions) as string[],
       // A mail's copy belongs to its card, not among the files.
       files: (attached.get(row.id) ?? []).filter((file) => file.type !== MAIL_COPY_TYPE),
@@ -200,6 +222,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
       alsoInChannel = false,
       authorId,
       text,
+      format = null,
       mentions,
       cards,
       fileIds,
@@ -212,7 +235,8 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
         alsoInChannel: Boolean(parentId) && alsoInChannel,
         authorId,
         text,
-        folded: foldedOf(text, cards),
+        format,
+        folded: foldedOf(text, cards, format),
         mentions: JSON.stringify([...new Set(mentions)]),
         createdAt: stamp(),
         editedAt: null,
@@ -300,16 +324,7 @@ export const createMessageStore = (db: Db, files: ChatFiles): MessageStore => {
     },
     get,
     edit: async (id, text, mentions) => {
-      const cards = (await cardsOf([id])).get(id) ?? [];
-      await db
-        .update(schema.chatMessages)
-        .set({
-          text,
-          mentions: JSON.stringify([...new Set(mentions)]),
-          folded: foldedOf(text, cards),
-          editedAt: new Date(),
-        })
-        .where(eq(schema.chatMessages.id, id));
+      await updateMessageRow(db, id, text, mentions, (await cardsOf([id])).get(id) ?? []);
       return (await get(id))!;
     },
     remove: async (id) => {

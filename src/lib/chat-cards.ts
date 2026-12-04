@@ -12,8 +12,8 @@ import {
   MAX_FILE_BYTES,
   MAX_FILES,
   type Message,
-  messageSummary,
 } from "../../server/chat/chat";
+import { messageSummary } from "../../server/chat/summary";
 import type { TaskLink } from "../../server/model/tasks";
 import { displayName } from "./format";
 import { type ContactCard, company, fullName, primaryEmail } from "./jscontact";
