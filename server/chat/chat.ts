@@ -117,6 +117,12 @@ export type Message = {
   alsoInChannel: boolean;
   authorId: string;
   text: string;
+  /**
+   * `markdown` for messages sent with the small formatter (server/chat/format.ts); older ones
+   * have none and show as typed. In a confidential channel the mark lives inside the encrypted
+   * text (src/lib/sealed-chat.ts), so this stays null.
+   */
+  format?: "markdown" | null;
   mentions: string[];
   files: ChatFile[];
   cards: Card[];
@@ -133,28 +139,6 @@ export type Message = {
 
 /** The text of a message in a confidential channel: encrypted, for the members only. */
 export const isSealed = (text: string): boolean => text.startsWith("-----BEGIN PGP MESSAGE-----");
-
-export const SEALED_SUMMARY = "Vertrauliche Nachricht";
-export const VOICE_SUMMARY = "Sprachnachricht";
-
-/** What a message is about in one line: its text, else its card or file. */
-export const messageSummary = (
-  message: Pick<Message, "text" | "files" | "cards"> & { call?: CallRecord | null },
-): string =>
-  (isSealed(message.text) ? SEALED_SUMMARY : message.text) ||
-  message.cards[0]?.label ||
-  (message.files[0] && isVoice(message.files[0].type) ? VOICE_SUMMARY : message.files[0]?.name) ||
-  (message.call ? callSummary(message.call) : "");
-
-/** A call in one line, as the channel list and notifications show it. */
-export const callSummary = (call: CallRecord): string =>
-  call.durationS === null
-    ? "Verpasster Anruf"
-    : call.meeting
-      ? "Besprechung"
-      : call.video
-        ? "Videoanruf"
-        : "Anruf";
 
 /** Per file; photos are made smaller in the app before they are sent. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -258,6 +242,7 @@ export const newMessageSchema = z
     /** For an answer: show it in the channel too ("Auch im Kanal zeigen"). */
     alsoInChannel: z.boolean().default(false),
     text: z.string().trim().max(4000).default(""),
+    format: z.literal("markdown").nullable().default(null),
     mentions: z.array(person).max(50).default([]),
     fileIds: z.array(z.string().min(1).max(64)).max(MAX_FILES).default([]),
     cards: z.array(cardSchema).max(5).default([]),
@@ -267,6 +252,7 @@ export type NewMessage = z.input<typeof newMessageSchema>;
 
 export const readSchema = z.object({ at: z.string().datetime() });
 
+/** An edit keeps the format mark the message was sent with; it cannot be added later. */
 export const editMessageSchema = z.object({
   text: z.string().trim().min(1).max(4000),
   mentions: z.array(person).max(50).default([]),
@@ -372,27 +358,4 @@ export const channelLabel = (
     return (accountName(channel.accountId ?? "") ?? "").replace(/@.*/, "@");
   }
   return channel.name ? `#${channel.name}` : "";
-};
-
-/** The notification for a message: who wrote, where, and what. */
-export const chatNotice = (
-  channel: Pick<Channel, "id" | "kind">,
-  message: Pick<Message, "id" | "text" | "files" | "cards"> & { parentId?: string | null },
-  author: string,
-  where: string,
-) => {
-  const text = messageSummary(message);
-  // An answer: its thread open beside the message it answers.
-  const shown = message.parentId ?? message.id;
-  const thread = message.parentId ? `&thread=${encodeURIComponent(message.parentId)}` : "";
-  return {
-    title: message.parentId
-      ? `${author} antwortet${where && channel.kind !== "direct" ? ` in ${where}` : ""}`
-      : channel.kind === "direct" || !where
-        ? author
-        : `${author} in ${where}`,
-    body: text.length > 200 ? `${text.slice(0, 199)}…` : text,
-    url: `/chat?channel=${encodeURIComponent(channel.id)}&message=${encodeURIComponent(shown)}${thread}`,
-    tag: `chat-${channel.id}`,
-  };
 };

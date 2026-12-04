@@ -5,6 +5,7 @@ import {
   contactCard,
   fitWithin,
   mailCard,
+  messageSummary,
   sameCard,
   taskCard,
   taskFromMessage,
@@ -105,5 +106,16 @@ describe("taskFromMessage", () => {
   it("finds the tasks made from a message", () => {
     const { link } = taskFromMessage(message("Rohr"), "#x");
     expect(tasksOfMessage([{ links: [link] }, { links: [] }], "m1")).toHaveLength(1);
+  });
+});
+
+describe("messageSummary in the app", () => {
+  it("shows a marked message without its marks, for search, thread note and announcements", () => {
+    const marked = {
+      ...message("**Rohr** DN 50 _morgen_, [Plan](https://example.test/p)"),
+      format: "markdown" as const,
+    };
+    expect(messageSummary(marked)).toBe("Rohr DN 50 morgen, Plan");
+    expect(messageSummary(message("**Rohr** DN 50"))).toBe("**Rohr** DN 50");
   });
 });

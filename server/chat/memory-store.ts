@@ -10,12 +10,12 @@ import {
   directKey,
   fold,
   type Message,
-  messageSummary,
   toggleReaction,
 } from "./chat";
 import type { ChatFiles, StoredFile } from "./files";
 import type { MessageStore } from "./messages";
 import type { ChatStore } from "./store";
+import { messageSummary, plainText } from "./summary";
 
 /** Without a read mark, only this much counts as unread (store.ts). */
 const UNREAD_WITHOUT_MARK_MS = 7 * 86_400_000;
@@ -80,6 +80,11 @@ const createFiles = () => {
   };
   return { files, stored, blobs, removedChannels };
 };
+
+const matchesQuery = (m: Message, channelIds: string[], words: string) =>
+  channelIds.includes(m.channelId) &&
+  !m.deleted &&
+  fold(`${plainText(m)} ${m.cards.map((card) => card.label).join(" ")}`).includes(fold(words));
 
 const createMessages = (files: ChatFiles, now: Clock) => {
   const messages: Message[] = [];
@@ -180,12 +185,7 @@ const createMessages = (files: ChatFiles, now: Clock) => {
     },
     search: async (channelIds, words, limit) =>
       messages
-        .filter(
-          (m) =>
-            channelIds.includes(m.channelId) &&
-            !m.deleted &&
-            fold(`${m.text} ${m.cards.map((card) => card.label).join(" ")}`).includes(fold(words)),
-        )
+        .filter((m) => matchesQuery(m, channelIds, words))
         .reverse()
         .slice(0, limit),
     discussed: async (ref, threadId) =>

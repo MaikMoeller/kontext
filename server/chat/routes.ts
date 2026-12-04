@@ -12,7 +12,6 @@ import {
   canSee,
   channelLabel,
   channelPatchSchema,
-  chatNotice,
   editMessageSchema,
   fitsConfidential,
   type Message,
@@ -32,6 +31,7 @@ import { createFileRoutes } from "./file-routes";
 import type { ChatFiles } from "./files";
 import type { MessageStore } from "./messages";
 import type { ChatStore } from "./store";
+import { chatNotice } from "./summary";
 import { createThreadRoutes, publishChanged } from "./thread-routes";
 
 export type ChatDeps = {
@@ -61,6 +61,20 @@ export const viewerOf = (accounts: SessionAccount[]): Viewer | null => {
   const me = accounts.find((account) => account.isPersonal)?.id;
   return me ? { me, accountIds: accounts.map((account) => account.id) } : null;
 };
+
+const buildPost = (
+  channel: Channel,
+  authorId: string,
+  data: { format?: "markdown" | null } & Omit<
+    Parameters<MessageStore["post"]>[0],
+    "channelId" | "authorId" | "format"
+  >,
+) => ({
+  ...data,
+  format: channel.confidential ? null : data.format,
+  channelId: channel.id,
+  authorId,
+});
 
 export const createChatRoutes = ({
   store,
@@ -209,11 +223,7 @@ export const createChatRoutes = ({
     if (parsed.data.parentId && (!parent || parent.channelId !== channel.id || parent.parentId)) {
       return c.json({ error: "Unbekannte Nachricht" }, 404);
     }
-    const message = await messages.post({
-      ...parsed.data,
-      channelId: channel.id,
-      authorId: viewer.me,
-    });
+    const message = await messages.post(buildPost(channel, viewer.me, parsed.data));
     // What one writes oneself is read.
     await store.markRead(channel.id, viewer.me, new Date(message.createdAt));
     hub.publish({ type: "message", channelId: channel.id, message }, (other) =>

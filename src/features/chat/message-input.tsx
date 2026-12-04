@@ -5,7 +5,7 @@
  * messages (on a phone the microphone stands where "Senden" does while there is nothing to send).
  */
 import { AtSign, Camera, Link2, Mic, Paperclip, Plus, SendHorizontal } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
@@ -22,8 +22,11 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { InputTray } from "./input-tray";
 import { LinkPicker, useLinkTitle } from "./link-picker";
+import { MessageFormatToolbar } from "./message-format-toolbar";
 import type { Attachments } from "./use-attachments";
+import { useFormatSelection, useMoveSelection } from "./use-format-selection";
 import { useVoiceRecorder } from "./use-voice-recorder";
+import { VoiceRecordButton } from "./voice-record-button";
 import { VoiceRecorderBar } from "./voice-recorder-bar";
 
 type Props = {
@@ -61,16 +64,7 @@ export const MessageInput = ({
   const [picked, setPicked] = useState<Person[]>([]);
   const [highlight, setHighlight] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  // Where the cursor goes once the changed text is on screen (after picking a person): set
-  // before the browser paints, so nothing typed meanwhile lands at the old place.
-  const moveCaret = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const at = moveCaret.current;
-    if (at === null || !field.current) return;
-    moveCaret.current = null;
-    field.current.focus();
-    field.current.setSelectionRange(at, at);
-  });
+  const moveSelection = useMoveSelection(field);
 
   const query = dismissed ? null : mentionQuery(text, caret);
   const suggestions = query === null ? [] : mentionSuggestions(people, query, me);
@@ -86,7 +80,7 @@ export const MessageInput = ({
   const pick = (person: Person) => {
     const next = insertMention(text, caret, person);
     setPicked((current) => [...current.filter((p) => p.id !== person.id), person]);
-    moveCaret.current = next.caret;
+    moveSelection.current = [next.caret, next.caret];
     setText(next.text);
     setCaret(next.caret);
     setHighlight(0);
@@ -133,29 +127,28 @@ export const MessageInput = ({
   };
   const voiceBar = voice.recording || voiceSend !== "idle";
   const micInsteadOfSend = Boolean(attachments) && !hasContent;
-  const micButton = (
-    <Button
-      variant="primary"
-      aria-label={m.chat_voice_record()}
-      title={m.chat_voice_record()}
-      tooltipSide="top"
-      onClick={() => void voice.start()}
-      className="size-11 rounded-full p-0 md:hidden"
-    >
-      <Mic size={20} />
-    </Button>
-  );
 
   /** "@ Erwähnen": an "@" at the cursor, which opens the suggestions. */
   const startMention = () => {
     const at = field.current?.selectionStart ?? text.length;
     const before = text.slice(0, at);
     const token = before && !/\s$/.test(before) ? " @" : "@";
-    moveCaret.current = at + token.length;
+    moveSelection.current = [at + token.length, at + token.length];
     update(before + token + text.slice(at), at + token.length);
   };
 
+  // Bold, italic, list and link of the selected text; the bar above the field and Strg/Cmd+B, +I.
+  const format = useFormatSelection({
+    field,
+    text,
+    apply: (next) => {
+      moveSelection.current = [next.start, next.end];
+      update(next.text, next.end);
+    },
+  });
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (format.onShortcut(event)) return;
     if (suggestions.length) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -181,7 +174,7 @@ export const MessageInput = ({
   };
 
   return (
-    <div className="relative">
+    <div className="relative" {...format.boxEvents}>
       {suggestions.length ? (
         <div
           role="listbox"
@@ -257,6 +250,7 @@ export const MessageInput = ({
             voiceBar && "hidden",
           )}
         >
+          {!voiceBar ? <MessageFormatToolbar {...format.toolbar} /> : null}
           {attachments ? (
             <MenuRoot>
               <MenuTrigger
@@ -290,7 +284,11 @@ export const MessageInput = ({
               value={text}
               placeholder={placeholder}
               onChange={(event) => update(event.target.value, event.target.selectionStart)}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+              onSelect={(event) => {
+                setCaret(event.currentTarget.selectionStart);
+                format.track();
+              }}
+              {...format.fieldEvents}
               onKeyDown={onKeyDown}
               onPaste={(event) => {
                 if (!attachments || !event.clipboardData.files.length) return;
@@ -350,7 +348,7 @@ export const MessageInput = ({
               <AtSign size={14} /> {m.chat_mention()}
             </Button>
             <span className="hidden flex-1 md:block" />
-            {micInsteadOfSend ? micButton : null}
+            {micInsteadOfSend ? <VoiceRecordButton onStart={() => void voice.start()} /> : null}
             <Button
               variant="primary"
               aria-label={m.chat_send()}
