@@ -27,8 +27,6 @@ No per-user fees. Made in Europe.
 🖱️ **[Try the demo](https://kontext.email/demo/)**: with sample data, in the browser, nothing to install •
 🖼️ **[Picture tour](https://kontext.email/)**
 
-<sub>The app is in German and English, switchable per device.</sub>
-
 </div>
 
 > [!WARNING]
@@ -269,6 +267,9 @@ releases: [Development](https://kontext.email/development.html).
 Bugs and ideas are welcome as issues, with the [bug report form](https://github.com/Speicherstadt/kontext/issues/new?template=bug_report.yml).
 Please report security vulnerabilities confidentially, see [SECURITY.md](SECURITY.md). What has to pass
 before a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Kontext is a German project: issues and pull requests are in German; issues in English are welcome
+too ([Writing issues](https://kontext.email/mitwirken.html#issues-schreiben)).
 
 ---
 
