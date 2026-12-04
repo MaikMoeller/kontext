@@ -10,7 +10,7 @@ import {
   plainChatText,
   safeChatHref,
   wrapSelection,
-} from "./chat-format";
+} from "./format";
 
 const anna = [
   { id: "anna", token: "@Anna Weber" },

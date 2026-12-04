@@ -1092,7 +1092,7 @@ Principal-ID), die Namen holt die App wie bei den Aufgaben über die Principals.
   Links (`accent-ink`) und „bearbeitet“ (`muted`) 4,5:1 in hell und dunkel.
 - **Formatierung** (Migration `0044_green_stardust`): Neue Nachrichten tragen in der nullbaren
   Spalte `chat_messages.format` den Wert `markdown`; ältere haben keinen und zeigen ihren Text
-  wie getippt (`segments` in `src/lib/chat.ts`). Der Parser (`src/lib/chat-format.ts`, rein, ohne
+  wie getippt (`segments` in `src/lib/chat.ts`). Der Parser (`server/chat/format.ts`, rein, ohne
   Paket) kennt `**fett**`, `_kursiv_` (nur an Wortgrenzen, `rechnung_2026_final.pdf` bleibt
   Text), Zeilen mit `- ` als Liste und `[Text](URL)` mit `http`, `https` oder `mailto`. Links und
   Erwähnungen erkennt er zuerst als feste Bausteine; Fett und Kursiv dürfen sie umschließen, nie

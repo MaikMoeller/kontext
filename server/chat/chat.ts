@@ -118,7 +118,7 @@ export type Message = {
   authorId: string;
   text: string;
   /**
-   * `markdown` for messages sent with the small formatter (src/lib/chat-format.ts); older ones
+   * `markdown` for messages sent with the small formatter (server/chat/format.ts); older ones
    * have none and show as typed. In a confidential channel the mark lives inside the encrypted
    * text (src/lib/sealed-chat.ts), so this stays null.
    */

@@ -3,8 +3,8 @@
  * the screen reader's announcement: its text without the marks of the formatter, else its card or
  * file. Pure.
  */
-import { plainChatText } from "../../src/lib/chat-format";
 import { type CallRecord, type Channel, isSealed, isVoice, type Message } from "./chat";
+import { plainChatText } from "./format";
 
 export const SEALED_SUMMARY = "Vertrauliche Nachricht";
 export const VOICE_SUMMARY = "Sprachnachricht";
