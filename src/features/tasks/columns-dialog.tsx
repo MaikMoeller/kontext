@@ -1,16 +1,18 @@
 /**
  * A board's columns: rename, add in between, change the order, remove. "Offen" stays first and
- * "Erledigt" last; tasks of a removed column go back to "Offen".
+ * "Erledigt" last; tasks of a removed column go back to "Offen". Also the order of the cards in
+ * them: as dragged, or by priority and then due date.
  */
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogActions } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
-import { type BoardColumn, columnLabel, newColumnId } from "@/lib/tasks";
+import { type BoardColumn, type BoardSort, columnLabel, newColumnId } from "@/lib/tasks";
 import { m } from "@/paraglide/messages";
-import { useColumns, useTaskActions } from "./queries";
+import { useColumns, useSetSort, useSort, useTaskActions } from "./queries";
 
 const MAX_COLUMNS = 10;
 
@@ -28,6 +30,32 @@ const withNamedIds = (columns: BoardColumn[], current: BoardColumn[]) => {
   });
 };
 
+/** Die Reihenfolge der Karten, mit einem Satz dazu, was „Nach Priorität“ fürs Ziehen heißt. */
+const SortField = ({
+  sort,
+  onChange,
+}: {
+  sort: BoardSort;
+  onChange: (sort: BoardSort) => void;
+}) => (
+  <>
+    <Label>
+      {m.tasks_sort()}
+      <Select
+        value={sort}
+        onValueChange={(value) => onChange(value as BoardSort)}
+        options={[
+          { value: "manual", label: m.tasks_sort_manual() },
+          { value: "priority", label: m.tasks_sort_priority() },
+        ]}
+      />
+    </Label>
+    {sort === "priority" ? (
+      <p className="m-0 text-[12px] text-muted">{m.tasks_sort_priority_hint()}</p>
+    ) : null}
+  </>
+);
+
 export const ColumnsDialog = ({
   boardId,
   title,
@@ -40,8 +68,11 @@ export const ColumnsDialog = ({
 }) => {
   const toast = useToast();
   const actions = useTaskActions();
+  const saveSort = useSetSort();
   const current = useColumns(boardId);
   const [columns, setColumns] = useState<BoardColumn[]>(current);
+  const currentSort = useSort(boardId);
+  const [sort, setSort] = useState<BoardSort>(currentSort);
   const [busy, setBusy] = useState(false);
   const fixed = (column: BoardColumn) => column.id === "open" || column.id === "done";
 
@@ -72,6 +103,7 @@ export const ColumnsDialog = ({
     setBusy(true);
     try {
       await actions.setColumns(boardId, named);
+      if (sort !== currentSort) await saveSort(boardId, sort);
       toast.show(m.tasks_columns_saved());
       onClose();
     } catch (error) {
@@ -142,6 +174,7 @@ export const ColumnsDialog = ({
         >
           <Plus size={14} /> {m.tasks_column_add()}
         </Button>
+        <SortField sort={sort} onChange={setSort} />
         <DialogActions>
           <Button variant="ghost" onClick={onClose}>
             {m.tasks_cancel()}

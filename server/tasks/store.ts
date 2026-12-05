@@ -4,6 +4,7 @@ import type { Db } from "../db";
 import * as schema from "../db/schema";
 import {
   type BoardColumn,
+  type BoardSort,
   DEFAULT_COLUMNS,
   type NewTaskData,
   type Task,
@@ -36,6 +37,10 @@ export type TaskStore = {
   columns: (keys: string[]) => Promise<Record<string, BoardColumn[]>>;
   /** New columns; tasks in a column that went move to the end of "open". */
   setColumns: (board: Board, columns: BoardColumn[]) => Promise<void>;
+  /** How these boards order their columns, by board key; "manual" where none was chosen. */
+  sorts: (keys: string[]) => Promise<Record<string, BoardSort>>;
+  /** A board's order; its columns stay as they are. */
+  setSort: (board: Board, sort: BoardSort) => Promise<void>;
   /** The projects of these accounts and those with these ids, the oldest first. */
   projects: (accountIds: string[], ids?: string[]) => Promise<TaskProject[]>;
   createProject: (accountId: string, name: string) => Promise<TaskProject>;
@@ -52,7 +57,38 @@ export type TaskStore = {
 
 export type DavTask = { task: Task; name: string; uid: string };
 
+import { createBoardSorts } from "./board-sorts";
 import { davOf, instant, type LinkRow, onBoard, toProject, toTask } from "./rows";
+
+/** Eine neue Aufgabe als Tabellenzeile für den Insert. */
+const newTaskRow = (
+  id: string,
+  task: NewTaskData,
+  position: number,
+  createdBy: string,
+  now: Date,
+) => ({
+  id,
+  accountId: task.accountId,
+  projectId: task.projectId,
+  title: task.title,
+  notes: task.notes,
+  status: task.status,
+  position,
+  assigneeId: task.assigneeId,
+  dueDate: task.dueDate,
+  dueTime: task.dueTime,
+  checklist: JSON.stringify(task.checklist),
+  createdBy,
+  completedAt: task.status === "done" ? now : null,
+  assignedBy: task.assigneeId ? createdBy : null,
+  assignedAt: task.assigneeId ? now : null,
+  remindAt: instant(task.remindAt),
+  repeat: task.repeat,
+  priority: task.priority,
+  createdAt: now,
+  updatedAt: now,
+});
 
 export const createTaskStore = (db: Db): TaskStore => {
   const linksOf = async (ids: string[]) => {
@@ -108,32 +144,14 @@ export const createTaskStore = (db: Db): TaskStore => {
   const create = async (task: NewTaskData, createdBy: string): Promise<Task> => {
     const id = crypto.randomUUID();
     const now = new Date();
-    await db.insert(schema.tasks).values({
-      id,
-      accountId: task.accountId,
-      projectId: task.projectId,
-      title: task.title,
-      notes: task.notes,
-      status: task.status,
-      position: task.position ?? (await nextPosition(task, task.status)),
-      assigneeId: task.assigneeId,
-      dueDate: task.dueDate,
-      dueTime: task.dueTime,
-      checklist: JSON.stringify(task.checklist),
-      createdBy,
-      completedAt: task.status === "done" ? now : null,
-      assignedBy: task.assigneeId ? createdBy : null,
-      assignedAt: task.assigneeId ? now : null,
-      remindAt: instant(task.remindAt),
-      repeat: task.repeat,
-      createdAt: now,
-      updatedAt: now,
-    });
+    const position = task.position ?? (await nextPosition(task, task.status));
+    await db.insert(schema.tasks).values(newTaskRow(id, task, position, createdBy, now));
     await writeLinks(id, task.links);
     return (await get(id))!;
   };
 
   const store: TaskStore = {
+    ...createBoardSorts(db),
     list: async (accountIds, doneSince, me) => {
       if (!accountIds.length && !me) return [];
       const rows = await db
@@ -329,7 +347,7 @@ export const createTaskStore = (db: Db): TaskStore => {
         updatedAt: now,
       };
       await db.insert(schema.taskProjects).values(row);
-      return toProject({ ...row, columns: null });
+      return toProject({ ...row, columns: null, sort: null });
     },
     renameProject: async (id, name) => {
       await db

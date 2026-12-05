@@ -34,6 +34,7 @@ import { m } from "@/paraglide/messages";
 import type { TaskPatch } from "../../../server/model/tasks";
 import { companyDay, nextDue } from "../../../server/model/tasks";
 import { DeleteTaskButton, useDeleteTask } from "./delete-task";
+import { PriorityField } from "./priority-mark";
 import { useBoards, useColumns, useOnMyBoards, useTaskActions } from "./queries";
 import { TaskChecklist } from "./task-checklist";
 import { TaskReminder } from "./task-reminder";
@@ -217,6 +218,7 @@ export const TaskDetail = ({ task, onClose }: { task: Task; onClose?: () => void
                 onChange={(time) => saveDue(task.dueDate, time || null)}
               />
             </Label>
+            <PriorityField value={task.priority} onChange={(priority) => void save({ priority })} />
           </div>
           {done ? null : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
