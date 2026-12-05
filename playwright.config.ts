@@ -157,9 +157,12 @@ export default defineConfig({
     {
       // `bun run e2e` builds the app first (E2E_BUILT): the built one loads at once, while Vite's
       // dev server translates every module on its first request. Without it, the dev server.
+      // --bypass-lock: Vite 8.4 sperrt pro Projekt statt pro Port; ein laufendes `bun run dev` oder
+      // ein beendeter, noch nicht abgeräumter Prozess aus einem vorigen E2E-Durchlauf blockiert
+      // sonst den Start (strictPort schützt Port 5174 weiterhin).
       command: process.env.E2E_BUILT
-        ? `bunx vite preview --port ${APP_PORT}`
-        : `bunx vite --port ${APP_PORT}`,
+        ? `bunx vite preview --port ${APP_PORT} --bypass-lock`
+        : `bunx vite --port ${APP_PORT} --bypass-lock`,
       url: `http://localhost:${APP_PORT}`,
       env: {
         KONTEXT_SERVER: `http://127.0.0.1:${SERVER_PORT}`,
