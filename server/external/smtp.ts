@@ -3,6 +3,7 @@
  * any other port with STARTTLS. The mail goes out as Kontext stored it (raw), with an explicit
  * envelope, so nothing is rebuilt on the way.
  */
+import { errorText, smtpOptions } from "@speicherstadt/mail";
 import nodemailer from "nodemailer";
 import { NOT_ON_INTERNET, type Pinned, pinHost } from "../internet-host";
 import type { Login } from "../migration/imap-source";
@@ -29,20 +30,18 @@ export type Smtp = {
   ) => Promise<SendResult>;
 };
 
-const TIMEOUT_MS = 20_000;
-
 /** Why it failed, in the terms of the form: wrong password, server not reached, mail refused. */
 const failureOf = (error: unknown): SmtpFailure => {
-  const { code, responseCode, message } = error as {
+  const { code, responseCode } = error as {
     code?: string;
     responseCode?: number;
-    message?: string;
   };
   if (code === "EAUTH" || responseCode === 535)
     return { reason: "login", message: "Anmeldung abgelehnt" };
+  const message = error instanceof Error ? errorText(error) : "";
   if (code === "EENVELOPE" || code === "EMESSAGE" || (responseCode && responseCode >= 500))
-    return { reason: "rejected", message: message ?? "Mail abgelehnt" };
-  return { reason: "server", message: message ?? "Server nicht erreichbar" };
+    return { reason: "rejected", message: message || "Mail abgelehnt" };
+  return { reason: "server", message: message || "Server nicht erreichbar" };
 };
 
 const OUTSIDE = { ok: false, error: { reason: "outside", message: NOT_ON_INTERNET } } as const;
@@ -58,17 +57,20 @@ export const createSmtp = (
   const transportFor = async (endpoint: Endpoint, login: Login) => {
     const target = allowPlain ? { address: endpoint.host } : await pin(endpoint.host);
     if (!target) return null;
+    const security = endpoint.port === 465 ? "tls" : allowPlain ? "none" : "starttls";
     return nodemailer.createTransport({
-      host: target.address,
-      ...(target.servername ? { servername: target.servername } : {}),
-      port: endpoint.port,
-      secure: endpoint.port === 465,
-      requireTLS: endpoint.port !== 465 && !allowPlain,
+      ...smtpOptions({
+        host: target.address,
+        port: endpoint.port,
+        security,
+        user: login.user,
+        password: login.password,
+      }),
+      // Auch ein leerer Benutzername muss an AUTH scheitern statt die Anmeldung zu überspringen.
       auth: { user: login.user, pass: login.password },
-      connectionTimeout: TIMEOUT_MS,
-      greetingTimeout: TIMEOUT_MS,
-      socketTimeout: TIMEOUT_MS * 3,
-      ...(allowPlain ? { tls: { rejectUnauthorized: false } } : {}),
+      ...(target.servername ? { servername: target.servername } : {}),
+      // Lokale Tests dürfen sowohl ohne TLS als auch mit selbstsigniertem STARTTLS laufen.
+      ...(allowPlain ? { ignoreTLS: false, tls: { rejectUnauthorized: false } } : {}),
     });
   };
 
