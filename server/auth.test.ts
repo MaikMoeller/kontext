@@ -29,4 +29,25 @@ describe("Better Auth's own routes", () => {
       expect(response.status, path).toBe(404);
     }
   });
+
+  it("applies @speicherstadt/auth-baseline defaults", () => {
+    expect(auth.options.advanced?.ipAddress?.ipAddressHeaders).toEqual(["x-kontext-client-ip"]);
+    expect(auth.options.account?.accountLinking?.disableImplicitLinking).toBe(true);
+    expect(auth.options.account?.storeAccountCookie).toBe(false);
+    expect(auth.options.rateLimit?.enabled).toBe(true);
+    expect(auth.options.rateLimit?.max).toBe(20);
+    expect(auth.options.logger?.log).toBeTypeOf("function");
+
+    const highLimit = createAuth(
+      readEnv({
+        BETTER_AUTH_SECRET: "x".repeat(48),
+        BETTER_AUTH_URL: "https://kontext.test",
+        SIGN_IN_PER_MINUTE: "1000",
+      }),
+      {} as Db,
+      {} as Grants,
+      async () => "",
+    );
+    expect(highLimit.options.rateLimit?.max).toBe(1000);
+  });
 });
