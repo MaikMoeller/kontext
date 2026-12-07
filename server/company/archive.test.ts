@@ -119,9 +119,9 @@ describe("createArchive", () => {
     expect(await archive.restore(["a1"])).toEqual({ ok: false, error: "Weg" });
   });
 
-  it("reads and sets how long Stalwart keeps deleted items, then reloads the settings", async () => {
+  it("reads and sets how long Stalwart keeps deleted mails, then reloads the settings", async () => {
     const { archive, calls } = stalwart({
-      "x:DataRetention/get": { list: [{ archiveDeletedItemsFor: 30 * DAY_MS }] },
+      "x:DataRetention/get": { list: [{ archiveDeletedEmailsFor: 30 * DAY_MS }] },
       "x:DataRetention/set": { updated: { singleton: null } },
       "x:Action/set": { created: { r: { id: "x" } } },
     });
@@ -132,7 +132,23 @@ describe("createArchive", () => {
       "x:DataRetention/set",
       "x:Action/set",
     ]);
-    expect(calls[1]![1]).toEqual({ update: { singleton: { archiveDeletedItemsFor: null } } });
+    expect(calls[1]![1]).toEqual({ update: { singleton: { archiveDeletedEmailsFor: null } } });
+  });
+
+  it("asks Stalwart for the retention of mails by name, as a get returns only what it is asked", async () => {
+    // RFC 8620 §5.1: only the listed properties come back; the stored setting is
+    // archiveDeletedEmailsFor (crates/registry/src/schema/structs.rs of Stalwart v1.2.3).
+    const stored: Record<string, number> = { archiveDeletedEmailsFor: 14 * DAY_MS };
+    const request = vi.fn(async (methodCalls: Invocation[]) =>
+      methodCalls.map(([name, args, id]): Invocation => {
+        const asked = (args as { properties: string[] }).properties;
+        const item = Object.fromEntries(
+          asked.filter((key) => key in stored).map((key) => [key, stored[key]]),
+        );
+        return [name, { list: [item] }, id];
+      }),
+    );
+    expect(await createArchive(request).retention()).toEqual({ known: true, ms: 14 * DAY_MS });
   });
 
   it("does not know the retention when the key may not read it", async () => {
