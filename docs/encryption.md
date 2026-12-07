@@ -224,7 +224,8 @@ One switch for mail going out; Kontext picks the best way per recipient:
      (LDAP), see below.
    - If you only have a certificate and no PGP key, you can send confidentially to S/MIME recipients;
      PGP and links need the PGP key.
-3. **Has none of these** → a mail with a link (`/s/<id>#<schlüssel>`). Implemented like this:
+3. **Has none of these** → a mail with a link (`/s/<id>#<schlüssel>`), but only once chosen for
+   them (below). Implemented like this:
    - The sender's browser encrypts text, HTML and attachments with a new AES-GCM
      key (`src/lib/secure.ts`). The key is only in the link after `#` – no browser sends this part
      to a server; the Kontext server only keeps encrypted data
@@ -245,8 +246,17 @@ One switch for mail going out; Kontext picks the best way per recipient:
      message. You can withdraw it at any time.
    - The page and the mail to outside recipients address them formally (German “Sie”).
 
-In the “New mail” window the lock is called “Send confidentially”; the hint next to it says how many
-recipients get PGP, S/MIME and a link. With links there is no “Undo” period.
+In the “New mail” window the lock is called “Send confidentially”; its tooltip says that it encrypts
+end to end, on top of the TLS in transit that every mail gets where the other server allows it
+([building block 1](#baustein-1-grundschutz-unsichtbar-fur-alles)). The line below the bar says how
+many recipients get PGP, S/MIME and a link. With links there is no “Undo” period.
+
+The link is never picked silently: if a recipient has no key and no certificate, the line names them
+(“No key is known for …”) and offers **Find key** (WKD and keys.openpgp.org, as in Settings),
+**Send via link with code** and **Send without the lock**; “Send” waits until one is chosen
+(`src/features/mail/link-choice.ts`). Once the link is chosen, the line says that the recipients get a
+link and the code is passed on by the sender. A recipient without a key added later is asked about
+again.
 
 ### Encryption by Stalwart { #verschlusseln-durch-stalwart }
 
@@ -341,8 +351,8 @@ What Kontext deliberately doesn't protect, or can't do (yet):
   - **Size:** Attachments and images together up to 25 MB. The encrypted mail is about 1.8 times as
     large (Base64 twice) and goes to Stalwart as one upload; the browser holds it in memory.
 - **Drafts:** While “Send confidentially” is on, Kontext saves no draft on the
-  server; a window you close is gone. “Save as draft” says so and keeps the
-  mail open.
+  server; a window you close is gone. The bar then hides “Save as draft”; on the phone it stays under
+  “More actions”, says so and keeps the mail open.
 - **What the server sees in confidential chat:** who is a member, who writes when, who is
   mentioned, who reacts and how large files are – just not what they say. Notifications therefore
   only say “Confidential message”.

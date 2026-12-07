@@ -6,6 +6,7 @@
  * on, all of them stand in the row.
  */
 import {
+  KeyRound,
   LockKeyhole,
   LockKeyholeOpen,
   MailCheck,
@@ -13,6 +14,7 @@ import {
   PackageCheck,
   Paperclip,
   Save,
+  Search,
   Send,
   Signature,
   Trash2,
@@ -43,6 +45,8 @@ const WARN = "bg-warn/10 text-warn hover:bg-warn/15";
  */
 type Toggle = {
   label: string;
+  /** The tooltip, where the name alone does not say what it does. */
+  hint?: string;
   icon: ReactNode;
   on: boolean;
   onChange: (on: boolean) => void;
@@ -62,6 +66,8 @@ type Props = {
   encryptBlocked: string | null;
   /** What happens to whom when sent confidentially. */
   encryptNote: string;
+  /** Recipients without a key, while it is not chosen yet how they get the mail (link-choice.ts). */
+  linkChoice: LinkChoice | null;
   /** How long the links of "Vertraulich senden" stay; null when no one gets a link. */
   linkDays: number | null;
   onLinkDays: (days: number) => void;
@@ -79,6 +85,51 @@ type Props = {
   onSaveDraft: () => void;
   onDiscard: () => void;
 };
+
+export type LinkChoice = {
+  missing: string[];
+  finding: boolean;
+  onFind: () => void;
+  onLink: () => void;
+  onPlain: () => void;
+};
+
+/** No key for some recipients: what to do is asked, never decided for one (#402). */
+const LinkChoiceNote = ({ choice }: { choice: LinkChoice }) => (
+  <div
+    role="status"
+    className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-subtle p-3"
+  >
+    <div className="flex items-start gap-2.5">
+      <KeyRound size={16} className="mt-px shrink-0 text-muted" aria-hidden="true" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="break-words text-[13px] font-medium">
+          {m.secure_missing_key({ names: choice.missing.join(", ") })}
+        </span>
+        <span className="text-[12px] text-muted">{m.secure_missing_key_hint()}</span>
+      </div>
+    </div>
+    <div className="flex flex-wrap items-center gap-2 pl-7">
+      <Button type="button" variant="outline" size="sm" onClick={choice.onLink}>
+        {m.secure_choose_link()}
+      </Button>
+      <Button type="button" variant="outline" size="sm" onClick={choice.onPlain}>
+        {m.secure_choose_plain()}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="text-accent"
+        disabled={choice.finding}
+        onClick={choice.onFind}
+      >
+        <Search size={14} aria-hidden="true" />
+        {choice.finding ? m.secure_finding_key() : m.secure_find_key()}
+      </Button>
+    </div>
+  </div>
+);
 
 const signNote = (signWith: "smime" | "pgp") =>
   signWith === "smime" ? m.sign_on_smime() : m.sign_on_pgp();
@@ -101,6 +152,7 @@ const togglesOf = (p: Props): Toggle[] => [
   },
   {
     label: m.pgp_send_toggle(),
+    hint: m.pgp_send_toggle_hint(),
     icon: p.encrypt ? <LockKeyhole size={16} /> : <LockKeyholeOpen size={16} />,
     on: p.encrypt,
     onChange: p.onEncrypt,
@@ -171,25 +223,60 @@ const DiscardButton = ({ onDiscard }: { onDiscard: () => void }) => (
   </Button>
 );
 
+/** Below the bar: what signing or encrypting does to whom, why not, or what is still to choose. */
+const StatusLines = ({
+  encrypt,
+  encryptBlocked,
+  encryptNote,
+  linkChoice,
+  sign,
+  signWith,
+}: Props) => (
+  <>
+    {!encrypt && sign && signWith ? (
+      <p role="status" className="m-0 truncate text-[12px] text-accent">
+        {signNote(signWith)}
+      </p>
+    ) : null}
+    {encrypt && !encryptBlocked && linkChoice ? (
+      <LinkChoiceNote choice={linkChoice} />
+    ) : encrypt ? (
+      // A line of its own below the buttons, so what happens (or why not) stays in sight.
+      <p
+        role="status"
+        className={cn("m-0 text-[12px]", encryptBlocked ? "text-warn" : "text-accent")}
+      >
+        {encryptBlocked ?? `${encryptNote} ${m.pgp_send_draft_hint()}`}
+      </p>
+    ) : null}
+  </>
+);
+
+/** "Senden" and "Später senden"; held back while it is not chosen how recipients without a key get it. */
+const SendButtons = ({ sending, canSend, encrypt, linkChoice, onSendLater }: Props) => {
+  const disabled = sending || !canSend || Boolean(encrypt && linkChoice);
+  return (
+    <span className="flex">
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={disabled}
+        title={m.mail_send()}
+        shortcut="send"
+        tooltipSide="top"
+        className="rounded-r-none"
+      >
+        <Send size={16} /> {sending ? m.mail_sending() : m.mail_send()}
+      </Button>
+      <SendLater disabled={disabled} onPick={onSendLater} />
+    </span>
+  );
+};
+
 /** Discard, attach and the switches on the left; the autosave note, save as draft and send on the right. */
 export const ComposerActions = (props: Props) => {
-  const {
-    sending,
-    canSend,
-    onSendLater,
-    savedAt,
-    onAttach,
-    attachMore,
-    onSaveDraft,
-    onDiscard,
-    encrypt,
-    encryptBlocked,
-    encryptNote,
-    linkDays,
-    onLinkDays,
-    sign,
-    signWith,
-  } = props;
+  const { savedAt, onAttach, attachMore, onSaveDraft, onDiscard } = props;
+  const { encrypt, encryptBlocked, linkChoice, linkDays, onLinkDays } = props;
   const fileInput = useRef<HTMLInputElement>(null);
   const toggles = togglesOf(props);
   return (
@@ -221,7 +308,7 @@ export const ComposerActions = (props: Props) => {
             variant="ghost"
             size="icon"
             aria-label={toggle.label}
-            title={toggle.label}
+            title={toggle.hint ?? toggle.label}
             tooltipSide="top"
             aria-pressed={toggle.on}
             onClick={() => toggle.onChange(!toggle.on)}
@@ -231,7 +318,7 @@ export const ComposerActions = (props: Props) => {
           </Button>
         ))}
         <MoreMenu toggles={toggles} onSaveDraft={onSaveDraft} />
-        {encrypt && !encryptBlocked && linkDays !== null ? (
+        {encrypt && !encryptBlocked && !linkChoice && linkDays !== null ? (
           <Select
             aria-label={m.secure_link_days()}
             title={m.secure_link_days()}
@@ -253,38 +340,15 @@ export const ComposerActions = (props: Props) => {
             })}
           </span>
         ) : null}
-        <Button variant="ghost" size="sm" className="hidden md:inline-flex" onClick={onSaveDraft}>
-          {m.mail_save_draft()}
-        </Button>
-        <span className="flex">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={sending || !canSend}
-            title={m.mail_send()}
-            shortcut="send"
-            tooltipSide="top"
-            className="rounded-r-none"
-          >
-            <Send size={16} /> {sending ? m.mail_sending() : m.mail_send()}
+        {/* Encrypted, nothing is saved as a draft (composer-draft.ts); the room goes to sending. */}
+        {encrypt ? null : (
+          <Button variant="ghost" size="sm" className="hidden md:inline-flex" onClick={onSaveDraft}>
+            {m.mail_save_draft()}
           </Button>
-          <SendLater disabled={sending || !canSend} onPick={onSendLater} />
-        </span>
+        )}
+        <SendButtons {...props} />
       </div>
-      {!encrypt && sign && signWith ? (
-        <p role="status" className="m-0 truncate text-[12px] text-accent">
-          {signNote(signWith)}
-        </p>
-      ) : null}
-      {encrypt ? (
-        // A line of its own below the buttons, so what happens (or why not) stays in sight.
-        <p
-          role="status"
-          className={cn("m-0 text-[12px]", encryptBlocked ? "text-warn" : "text-accent")}
-        >
-          {encryptBlocked ?? `${encryptNote} ${m.pgp_send_draft_hint()}`}
-        </p>
-      ) : null}
+      <StatusLines {...props} />
     </div>
   );
 };
