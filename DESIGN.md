@@ -103,7 +103,8 @@ Komponenten. Hell als Standard, Dunkelmodus über Klasse `.dark` am `<html>` (Wa
   erkennen; WCAG 1.4.11 (3:1) verlangt den Rahmenkontrast nur, wo das Feld ohne Rahmen nicht zu erkennen wäre.
   Dunklere Rahmen würden das ruhige Bild ohne Nutzen ändern. Felder ohne Rahmen (Titel in der Aufgabe, Zeilen im
   Verfasser) sind davon nicht berührt.
-- Kontrast nach WCAG AA (4,5:1 für Text, 3:1 für Bedienelemente) in Hell und Dunkel.
+- Kontrast nach WCAG AA (4,5:1 für Text, 3:1 für Bedienelemente) in Hell und Dunkel. Ausnahme: der Rahmen eines Eingabefelds
+  ohne Fokus (siehe „Rahmen ohne Fokus“); der Fokusring hält die 3:1 ein.
 - `prefers-reduced-motion: reduce` schaltet Animationen, Übergänge und Smooth-Scroll sofort ab (`src/styles.css`).
 - Keine Layout-Animationen (`transition-all`) und kein Wachsen bei Hover (`hover:scale*`, geprüft in
   `src/design-rules.test.ts`).
