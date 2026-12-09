@@ -472,6 +472,30 @@ test.describe("Screenshots @screenshots", () => {
     await shot(page, "external-hint");
   });
 
+  // Switched on for this page only, like above: while writing, before anything is sent.
+  test("Empfänger Extern", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await externalHintOn(page, { partners: ["braun-steuer.test"] });
+    await login(page);
+    await page
+      .getByRole("link", { name: en("mail_compose") })
+      .first()
+      .click();
+    const to = page.getByRole("combobox", { name: en("mail_to") });
+    for (const [typed, picked] of [
+      ["Anna", /Anna Weber/],
+      ["Keller", /Petra Keller/],
+    ] as const) {
+      await to.fill(typed);
+      await page.getByRole("option", { name: picked }).first().click();
+    }
+    await to.fill("Ma");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await shot(page, "external-recipients");
+    // No draft left behind.
+    await page.getByRole("button", { name: en("mail_discard") }).click();
+  });
+
   test("Täuschender Link", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const subject = "Ihr Konto wurde eingeschränkt";
