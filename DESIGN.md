@@ -99,7 +99,8 @@ Komponenten. Hell als Standard, Dunkelmodus über Klasse `.dark` am `<html>` (Wa
   leichter zu lernen und zu prüfen als ein 1 px dünner Rahmenwechsel (`--muted` auf `--bg`: 5,5:1 hell, 7,8:1 dunkel;
   der Ring `--fg` auf `--bg`: 19,9:1 und 19,1:1). Textfelder treffen `:focus-visible` auch bei Klick und Tipp, der
   Ring erscheint also auch mit Maus und Finger; das ist gewollt. Der Ring steht 2 px außerhalb; ein Container mit
-  `overflow` braucht dort Innenabstand. `e2e/field-focus.spec.ts` prüft das.
+  `overflow` braucht dort Innenabstand, ein scrollender (Dialog, Bottom-Sheet) `scroll-py-2`, damit ein Feld nahe am
+  Rand beim Fokus ganz mit Ring zu sehen ist. `e2e/field-focus.spec.ts` prüft das.
 - **Rahmen ohne Fokus:** bleibt `--border` (auf `--bg` rund 1,3:1). Grund: Ein Feld ist über Beschriftung und Lage zu
   erkennen; WCAG 1.4.11 (3:1) verlangt den Rahmenkontrast nur, wo das Feld ohne Rahmen nicht zu erkennen wäre.
   Dunklere Rahmen würden das ruhige Bild ohne Nutzen ändern. Felder ohne Rahmen (Titel in der Aufgabe, Zeilen im

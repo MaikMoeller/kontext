@@ -161,7 +161,7 @@ const checkFields = async (page: Page, theme: "light" | "dark") => {
     }
   });
 
-  await test.step("Termin-Dialog: Input, Select und Teilnehmerfeld", async () => {
+  await test.step("Termin-Dialog: Input, Textarea, Select und Teilnehmerfeld", async () => {
     await page.goto("/calendar");
     await page
       .getByRole("link", { name: "Neuer Termin", exact: true })
@@ -171,6 +171,7 @@ const checkFields = async (page: Page, theme: "light" | "dark") => {
     const dialog = page.getByRole("dialog");
     await expectRingOn(page, dialog.getByLabel("Titel"));
     await expectRingOn(page, dialog.getByLabel(/^Anzeigen als/));
+    await expectRingOn(page, dialog.getByRole("textbox", { name: "Notizen" }));
     const guests = dialog.getByRole("combobox", { name: "Teilnehmer" });
     await expectRingOn(page, guests);
     // A chip's remove button has its own ring; the frame must not draw a second one.
@@ -182,6 +183,54 @@ const checkFields = async (page: Page, theme: "light" | "dark") => {
     );
   });
 };
+
+/**
+ * The dialog scrolls, so it clips what lies outside its edge, and the browser scrolls a focused field
+ * into view only when part of it is hidden: a field a few px inside the edge would show only part of
+ * its ring (`scroll-py-2` in dialog.tsx). Text areas are left out: one taller than the sheet is not
+ * wholly in view anyway, on main as well.
+ */
+const checkRingInDialog = async (page: Page) => {
+  await login(page);
+  await page.goto("/calendar");
+  await page
+    .getByRole("link", { name: "Neuer Termin", exact: true })
+    .or(page.getByRole("button", { name: "Neuer Termin", exact: true }))
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Titel")).toBeVisible();
+  for (let step = 0; step < 40; step++) {
+    await page.keyboard.press("Tab");
+    const room = await page.evaluate(() => {
+      const field = document.activeElement!;
+      const sheet = field.closest("[role=dialog]");
+      if (!sheet) return null;
+      if (!field.matches("input, [role=combobox]")) return {};
+      const box = field.getBoundingClientRect();
+      const edge = sheet.getBoundingClientRect();
+      const ring = 4;
+      return {
+        name: field.getAttribute("aria-label") ?? field.id ?? field.tagName,
+        above: box.top - ring - edge.top,
+        below: edge.bottom - (box.bottom + ring),
+      };
+    });
+    if (!room) break;
+    if (room.name === undefined) continue;
+    // A pixel of tolerance for the sheet's own border.
+    expect.soft(room.above, `Ring oben bei ${room.name}`).toBeGreaterThanOrEqual(-1);
+    expect.soft(room.below, `Ring unten bei ${room.name}`).toBeGreaterThanOrEqual(-1);
+  }
+};
+
+test("Der Ring der Felder im Termin-Dialog liegt ganz im Dialog", async ({ page }) => {
+  await checkRingInDialog(page);
+});
+
+test("Der Ring der Felder im Termin-Dialog liegt ganz im Sheet @phone", async ({ page }) => {
+  await checkRingInDialog(page);
+});
 
 for (const theme of ["light", "dark"] as const) {
   test(`Eingabefelder zeigen den Fokusring (${theme})`, async ({ page }) => {
