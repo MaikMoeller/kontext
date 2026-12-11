@@ -55,10 +55,13 @@ const focusByKeyboard = async (page: Page, field: Locator, roundTrip = true) => 
 
 const expectRing = async (page: Page, field: Locator) => {
   expect(await field.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
-  // Soft: one run names every field that lacks the ring, not only the first.
-  expect
-    .soft(await outlines(field))
-    .toEqual([{ style: "solid", width: "2px", offset: "2px", color: await foreground(page) }]);
+  const color = await foreground(page);
+  // Polled: a control with `transition-colors` (the ghost buttons) fades the ring's colour in from
+  // its text colour. Soft: one run names every field that lacks the ring, not only the first.
+  await expect
+    .configure({ soft: true })
+    .poll(() => outlines(field))
+    .toEqual([{ style: "solid", width: "2px", offset: "2px", color }]);
 };
 
 /** The darkest brightness (0–255) in a strip of the screen, read through a canvas in the page. */
@@ -151,6 +154,11 @@ const checkFields = async (page: Page, theme: "light" | "dark") => {
     // Beside the field the phone has a pill, the desktop a frame around field and tools.
     await openChannel(page, /allgemein/);
     await expectRingOn(page, page.getByRole("textbox", { name: "Nachricht", exact: true }));
+    // A button in the frame has its own ring; the frame must not draw a second one. On the phone
+    // the tools sit in a menu, so only the desktop has this button.
+    if ((page.viewportSize()?.width ?? 0) >= 768) {
+      await expectRingOn(page, page.getByRole("button", { name: "Foto oder Datei anhängen" }));
+    }
   });
 
   await test.step("Termin-Dialog: Input, Select und Teilnehmerfeld", async () => {
@@ -163,7 +171,15 @@ const checkFields = async (page: Page, theme: "light" | "dark") => {
     const dialog = page.getByRole("dialog");
     await expectRingOn(page, dialog.getByLabel("Titel"));
     await expectRingOn(page, dialog.getByLabel(/^Anzeigen als/));
-    await expectRingOn(page, dialog.getByRole("combobox", { name: "Teilnehmer" }));
+    const guests = dialog.getByRole("combobox", { name: "Teilnehmer" });
+    await expectRingOn(page, guests);
+    // A chip's remove button has its own ring; the frame must not draw a second one.
+    await guests.fill("anna@weber-haustechnik.test");
+    await page.keyboard.press("Enter");
+    await expectRingOn(
+      page,
+      dialog.getByRole("button", { name: /^anna@weber-haustechnik\.test entfernen/ }),
+    );
   });
 };
 

@@ -94,7 +94,7 @@ Komponenten. Hell als Standard, Dunkelmodus über Klasse `.dark` am `<html>` (Wa
   `Select` (Variante `field`) behalten dafür den globalen `:focus-visible`-Ring. Ein Feld aus Rahmen und blankem Feld
   darin (Icon, Chips, Composer: Pille am Handy, Rahmen ab `md`) trägt `focus-ring-within` (`src/styles.css`, gleiche
   Werte über `--focus-ring` und `--focus-offset`); das innere Feld behält `outline-none`, damit kein zweiter Ring
-  entsteht. Der Rahmen wechselt beim Fokus weiter auf `--muted`, der Ring kommt dazu. Grund: Ein einheitliches
+  entsteht, und der Rahmen zeigt ihn nur beim Textfeld: Ein Button darin (Chip, Werkzeug des Composers) trägt den Ring selbst. Der Rahmen wechselt beim Fokus weiter auf `--muted`, der Ring kommt dazu. Grund: Ein einheitliches
   Fokuszeichen ist leichter zu lernen und zu prüfen als ein 1 px dünner Rahmenwechsel (`--muted` auf `--bg`: 5,5:1
   hell, 7,8:1 dunkel; der Ring `--fg` auf `--bg`: 19,9:1 und 19,1:1). Textfelder treffen `:focus-visible` auch bei
   Klick und Tipp, der Ring erscheint also auch mit Maus und Finger; das ist gewollt. Der Ring steht 2 px außerhalb;

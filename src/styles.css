@@ -285,9 +285,10 @@
   --focus-offset: 2px;
 }
 /* A field made of a frame and a bare input inside (icon, chips): the frame shows the ring, since the
-   input's own outline would sit inside the frame. */
+   input's own outline would sit inside the frame. Only for the text field: a button inside the frame
+   (chip, composer tools) has the ring itself, and a second one on the frame would double it. */
 @utility focus-ring-within {
-  &:has(:focus-visible) {
+  &:has(:is(input, textarea):focus-visible) {
     outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
