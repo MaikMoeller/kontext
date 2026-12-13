@@ -64,8 +64,8 @@ Komponenten. Hell als Standard, Dunkelmodus über Klasse `.dark` am `<html>` (Wa
 
 - **Grundbausteine in `src/components/ui/`** im Stil von shadcn/ui auf Radix (`@radix-ui/*`) mit Varianten über
   `class-variance-authority`: `Button` (`primary`, `outline`, `ghost`, `subtle`, `danger`; Größen `sm`, `md`, `lg`,
-  `icon`, `iconSm`, `iconLg`), `Dialog` + `DialogActions`, `Menu`, `Select`, `Checkbox`, `Switch`, `Input`, `DateInput`,
-  `TimeInput`, `Tooltip`, `Toast`, `Kbd`, `Avatar`.
+  `icon`, `iconSm`, `iconLg`), `Dialog` + `DialogActions`, `Menu`, `Popover`, `Select`, `Checkbox`, `Switch`, `Input`,
+  `DateInput`, `TimeInput`, `Tooltip`, `Toast`, `Kbd`, `Avatar`.
 - **Felder mit Hinweis oder Fehler (`src/components/ui/field.tsx`):** `Field` hält Label, Feld, Hinweis und Fehler
   zusammen. Der Hinweis steht unter dem Feld (12 px, `--muted`) und beschreibt es (`aria-describedby`), der Fehler
   darunter in `--danger` mit `role="alert"` (`aria-invalid`, `aria-errormessage`) beschreibt es ebenfalls, weil viele
@@ -75,11 +75,16 @@ Komponenten. Hell als Standard, Dunkelmodus über Klasse `.dark` am `<html>` (Wa
   und `TimeInput`, `sm` 32 px (`h-8`) mit 13 px für `Button` und `Select`. Ein Auslöser, der ein Feld öffnet (z. B.
   „+ Aufgabe“ im Board), ist so hoch wie das Feld, damit nichts springt. `src/design-rules.test.ts` prüft, dass `md`
   bei allen fünf übereinstimmt und dass nichts mit `h-9` in 13 px beschriftet ist.
-- **Menüs (`src/components/ui/menu.tsx`):** nicht modal (`MenuRoot`): Ein modales Menü versteckt die Seite per
-  `aria-hidden`, deren Links aber fokussierbar bleiben (axe: `aria-hidden-focus`). `Escape` schließt es und gibt den
-  Fokus an den Knopf zurück. Ein Klick oder Tipp daneben schließt es nur: Der Klick erreicht nicht, was dort liegt (am
-  Handy öffnet keine Mail). Was schon auf das Drücken reagiert, wirkt weiter, etwa ein anderer Menüknopf; ein
-  Rechtsklick auf die nächste Zeile öffnet deren Menü.
+- **Menüs (`src/components/ui/menu.tsx`) und Popover (`src/components/ui/popover.tsx`):** nicht modal (`MenuRoot`;
+  `PopoverRoot` behält den Standard von Radix): Ein modales Menü versteckt die Seite per `aria-hidden`, deren Links aber
+  fokussierbar bleiben (axe: `aria-hidden-focus`). `Escape` schließt es und gibt den Fokus an den Knopf zurück. Ein
+  Klick oder Tipp neben ein offenes Menü oder Popover (Glocke, Reaktionen, Farbwahl) schließt es nur: Der Klick erreicht
+  nicht, was dort liegt (am Handy öffnet keine Mail), der Fokus bleibt, wo der Druck ihn hingesetzt hat. Was schon auf
+  das Drücken reagiert, wirkt weiter, etwa ein anderer Menüknopf; ein Rechtsklick auf die nächste Zeile öffnet deren
+  Menü. Ausnahme sind die Popover von `DateInput` und `TimeInput` (`FieldPopoverContent`): Sie hängen an einem Feld,
+  meist in einem Dialog; ein Klick daneben, etwa auf „Speichern“ oder das nächste Feld, wirkt gleich. Die Farbwahl im
+  Kategorien-Dialog hängt an einem eigenen Knopf und folgt der Regel: Bei offener Farbwahl schließt der erste Klick auf
+  „Speichern“ nur sie.
 - **Dialoge (`src/components/ui/dialog.tsx`):** zentriert auf dem Desktop, Bottom-Sheet über der Tastatur auf dem Handy.
   `DialogActions` setzt die Hauptaktion ganz rechts, Abbrechen links daneben (`ghost`; ist Abbrechen der sichere Ausweg
   einer Warnung wie bei Link-Warnung und riskantem Anhang, ist es selbst die Hauptaktion), zerstörerische Aktionen über
