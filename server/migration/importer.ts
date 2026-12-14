@@ -5,21 +5,27 @@
  * Blob/upload (RFC 9404) where they fit into one request (Stalwart: 10 MB per request).
  */
 import type { CategoryStore } from "../categories/store";
-import { resolveCategories, type SourceCategory } from "./categories";
+import { resolveCategories } from "./categories";
+import {
+  failures,
+  importBatch,
+  importLarge,
+  type JmapResponse,
+  MAIL_CAPABILITIES,
+  type MailOutcome,
+  type MailToImport,
+  type Outcome,
+  type StalwartRequest,
+  type StalwartUpload,
+} from "./mail-import";
 
-type Invocation = [string, Record<string, unknown>, string];
-/** One JMAP request to Stalwart with the server's key (company/management.ts `createRequest`). */
-type StalwartRequest = (methodCalls: Invocation[], using?: string[]) => Promise<Invocation[]>;
-/** Uploads a blob into an account, its blobId (company/management.ts `createUpload`). */
-type StalwartUpload = (
-  accountId: string,
-  data: string | Uint8Array,
-  type: string,
-) => Promise<string>;
+export type { MailOutcome, MailToImport, Outcome };
+
+type Response = JmapResponse;
 
 const CORE = "urn:ietf:params:jmap:core";
 const BLOB = "urn:ietf:params:jmap:blob";
-const MAIL = [CORE, "urn:ietf:params:jmap:mail", BLOB];
+const MAIL = MAIL_CAPABILITIES;
 const CONTACTS = [
   CORE,
   "urn:ietf:params:jmap:contacts",
@@ -55,28 +61,6 @@ const keysOf = (email: Record<string, unknown>, draftsApart: boolean): string[] 
 };
 
 export type Folder = { id: string; name: string; parentId: string | null; role: string | null };
-export type MailToImport = {
-  raw: Uint8Array;
-  mailboxId: string;
-  /** JMAP keywords such as $seen and $flagged. */
-  keywords: Record<string, true>;
-  receivedAt: string | null;
-  /** Categories of the old mailbox, by name; they become keywords of the account's categories. */
-  categories?: SourceCategory[];
-};
-export type Outcome = { imported: number; failed: string[] };
-/** Per mail of a batch the new email id, or null when Stalwart refused it. */
-export type MailOutcome = Outcome & { ids: (string | null)[] };
-
-type Response = Record<string, unknown>;
-
-const failures = (result: Response, key: string): string[] =>
-  Object.values((result[key] ?? {}) as Record<string, { type: string; description?: string }>).map(
-    (error) => error.description ?? error.type,
-  );
-
-const base64 = (data: Uint8Array | string) =>
-  Buffer.from(typeof data === "string" ? new TextEncoder().encode(data) : data).toString("base64");
 
 export const createImporter = (
   request: StalwartRequest,
@@ -209,66 +193,12 @@ export const createImporter = (
     return id;
   };
 
-  const importArgs = (mail: MailToImport, blobId: string) => ({
-    blobId,
-    mailboxIds: { [mail.mailboxId]: true },
-    keywords: mail.keywords,
-    ...(mail.receivedAt ? { receivedAt: mail.receivedAt } : {}),
-  });
-
   /** One batch of small mails in one request; a large mail alone through the upload. */
   const importMails = async (accountId: string, given: MailToImport[]): Promise<MailOutcome> => {
     const mails = await withCategories(accountId, given);
-    if (mails.length === 1 && mails[0]!.raw.length > INLINE_LIMIT) {
-      const mail = mails[0]!;
-      const blobId = await upload(accountId, mail.raw, "message/rfc822").catch(() => null);
-      if (!blobId) return { imported: 0, failed: ["Mail zu groß zum Hochladen"], ids: [null] };
-      const [[, result]] = (await request(
-        [["Email/import", { accountId, emails: { e: importArgs(mail, blobId) } }, "0"]],
-        MAIL,
-      )) as [[string, Response, string]];
-      const created = result.created as Record<string, { id: string }> | undefined;
-      return {
-        imported: created?.e ? 1 : 0,
-        failed: failures(result, "notCreated"),
-        ids: [created?.e?.id ?? null],
-      };
-    }
-    const [, imported] = await request(
-      [
-        [
-          "Blob/upload",
-          {
-            accountId,
-            create: Object.fromEntries(
-              mails.map((mail, i) => [
-                `b${i}`,
-                { data: [{ "data:asBase64": base64(mail.raw) }], type: "message/rfc822" },
-              ]),
-            ),
-          },
-          "u",
-        ],
-        [
-          "Email/import",
-          {
-            accountId,
-            emails: Object.fromEntries(
-              mails.map((mail, i) => [`e${i}`, importArgs(mail, `#b${i}`)]),
-            ),
-          },
-          "i",
-        ],
-      ],
-      MAIL,
-    );
-    const result = imported![1];
-    const created = (result.created ?? {}) as Record<string, { id: string }>;
-    return {
-      imported: Object.keys(created).length,
-      failed: failures(result, "notCreated"),
-      ids: mails.map((_, i) => created[`e${i}`]?.id ?? null),
-    };
+    if (mails.length === 1 && mails[0]!.raw.length > INLINE_LIMIT)
+      return importLarge(request, upload, accountId, mails[0]!);
+    return importBatch(request, accountId, mails);
   };
 
   /** Parses files (vCard or iCalendar) in Stalwart; per file the parsed objects. */
