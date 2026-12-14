@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aligned,
   fromSender,
   isConfirmed,
   parseSenderCheck,
@@ -141,6 +142,57 @@ describe("isConfirmed", () => {
   });
 });
 
+describe("aligned (relaxed, RFC 9989 §4.4.1, §4.4.2)", () => {
+  it("takes two domains under the same registered domain", () => {
+    expect(
+      isConfirmed({ spf: { result: "pass", domain: "bounce.firma.de" } }, "news.firma.de"),
+    ).toBe(true);
+    expect(
+      isConfirmed({ dkim: { result: "pass", domain: "mail.firma.co.uk" } }, "firma.co.uk"),
+    ).toBe(true);
+    expect(aligned("FIRMA.de", "news.firma.de")).toBe(true);
+  });
+
+  it("keeps other registered domains apart", () => {
+    expect(aligned("firma.de", "firma-de.com")).toBe(false);
+    expect(aligned("firma.co.uk", "andere.co.uk")).toBe(false);
+    expect(aligned("bank.github.io", "evil.github.io")).toBe(false);
+    // Eine Endung ist keine Organisation: „co.uk“ richtet „firma.co.uk“ nicht aus.
+    expect(aligned("co.uk", "firma.co.uk")).toBe(false);
+    expect(aligned("de", "firma.de")).toBe(false);
+  });
+
+  it("takes no address literal or overlong text for a domain", () => {
+    expect(aligned("[10.0.3.4]", "[192.168.3.4]")).toBe(false);
+    const long = `${"a.".repeat(200)}firma.de`;
+    expect(aligned(long, "firma.de")).toBe(false);
+    expect(aligned(undefined, "firma.de")).toBe(false);
+  });
+
+  it("takes nothing that only becomes a domain when cut once more for one", () => {
+    // Angriff: Der Absender schreibt die Domain im From selbst. Nach einem zweiten Punkt am Ende
+    // bliebe „bank.de.“ stehen, und alles unter „de.“ gälte als eine Organisation.
+    expect(aligned("evil.de..", "bank.de..")).toBe(false);
+    expect(aligned("evil.de.\t.", "bank.de.\t.")).toBe(false);
+    expect(isConfirmed({ spf: { result: "pass", domain: "evil.de.." } }, "bank.de..")).toBe(false);
+    // Ein Punkt am Ende ist dieselbe Domain (RFC 1034 §3.1).
+    expect(aligned("bounce.firma.de.", "news.firma.de")).toBe(true);
+  });
+
+  it("takes no IPv4 address without brackets for a domain", () => {
+    // Keine Endung besteht nur aus Ziffern (RFC 3696 §2); „3.44“ ist keine registrierte Domain.
+    expect(aligned("192.168.3.44", "10.0.3.44")).toBe(false);
+    expect(aligned("firma.12", "bounce.firma.12")).toBe(false);
+  });
+
+  it("stays linear for a header of a megabyte", () => {
+    const huge = `${"x.".repeat(500_000)}firma.de`;
+    const start = performance.now();
+    expect(aligned(huge, huge.slice(2))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
+
 describe("fromSender", () => {
   it("takes a confirmed mail and one nobody checked, never a failed check", () => {
     expect(fromSender("petra@keller-elektro.de", [allPass])).toBe(true);
@@ -237,6 +289,34 @@ describe("senderWarnings", () => {
     ).toEqual([
       { kind: "replyTo", replyTo: "petra@konto-neu.example", from: "petra@keller-elektro.de" },
     ]);
+  });
+
+  it("takes Reply-To under the sender's registered domain as the same organization", () => {
+    const args = { check: parseSenderCheck([allPass]), shielded, colleagues, companyDomains };
+    expect(
+      senderWarnings({
+        ...args,
+        from: from("news@news.keller-elektro.de"),
+        replyTo: [from("buchhaltung@rechnung.keller-elektro.de")],
+        ownDomains,
+      }),
+    ).toEqual([]);
+    expect(
+      senderWarnings({
+        ...args,
+        from: from("info@keller.co.uk"),
+        replyTo: [from("konto@andere.co.uk")],
+        ownDomains,
+      }),
+    ).toEqual([{ kind: "replyTo", replyTo: "konto@andere.co.uk", from: "info@keller.co.uk" }]);
+  });
+
+  it("does not warn about a Reply-To to the sender's own domain, also when it is no domain", () => {
+    const args = { check: parseSenderCheck([allPass]), shielded, colleagues, companyDomains };
+    for (const email of ["root@localhost", "a@[10.0.0.1]"])
+      expect(
+        senderWarnings({ ...args, from: from(email), replyTo: [from(email)], ownDomains }),
+      ).toEqual([]);
   });
 
   it("does not judge mail that did not come in from outside", () => {
@@ -448,5 +528,55 @@ describe("trusted domains (#448)", () => {
     // A warning about the Reply-To: its domain is not the one confirmed.
     const replyTo = { domain: "weber-rechnung.com", resembles: "weber.de" };
     expect(trustableDomain(passed("news.weber-shandwick.com"), sender, replyTo)).toBeUndefined();
+  });
+});
+
+describe("Public Suffix List und dmarc=fail-Veto (Sicherheitsreview #519)", () => {
+  const header = (dmarc: string, fromDomain: string, mailfrom: string) =>
+    `mx.weber.test; spf=pass (mx.weber.test: domain of a@${mailfrom} designates 203.0.113.7 as permitted sender) smtp.mailfrom=a@${mailfrom}; dmarc=${dmarc} header.from=${fromDomain} policy.dmarc=none`;
+
+  // Aus der Public Suffix List: uk.com, eu.org, duckdns.org, dedyn.io (privater Teil), asso.fr, waw.pl (ICANN-Teil).
+  const siblings = [
+    ["zahlung.uk.com", "lieferant.uk.com"],
+    ["evil.asso.fr", "verein.asso.fr"],
+    ["evil.waw.pl", "firma.waw.pl"],
+    ["evil.eu.org", "bank.eu.org"],
+    ["evil.duckdns.org", "bank.duckdns.org"],
+    ["evil.dedyn.io", "bank.dedyn.io"],
+  ] as const;
+
+  it.each(siblings)("%s bestätigt %s nicht, wenn DMARC fehlschlug", (mine, theirs) => {
+    const failedDmarc = header("fail (policy not aligned)", theirs, mine);
+    expect(fromSender(`chef@${theirs}`, [failedDmarc])).toBe(false);
+  });
+
+  it.each(siblings)("%s bestätigt %s nicht ohne DMARC-Record", (mine, theirs) => {
+    expect(fromSender(`chef@${theirs}`, [header("none", theirs, mine)])).toBe(false);
+  });
+
+  it.each(siblings)("Reply-To unter %s warnt bei Absender unter %s", (mine, theirs) => {
+    const warnings = senderWarnings({
+      check: parseSenderCheck([header("pass", theirs, theirs)]),
+      from: { name: null, email: `rechnung@${theirs}` },
+      replyTo: [{ name: null, email: `rechnung@${mine}` }],
+      ownDomains: [],
+      shielded: [],
+      colleagues: [],
+      companyDomains: [],
+    });
+    expect(warnings).toEqual([
+      { kind: "replyTo", replyTo: `rechnung@${mine}`, from: `rechnung@${theirs}` },
+    ]);
+  });
+
+  it("dmarc=fail hebt auch bei Geschwister-Subdomains derselben Firma die Bestätigung auf", () => {
+    expect(
+      fromSender("news@news.firma.de", [header("fail", "news.firma.de", "bounce.firma.de")]),
+    ).toBe(false);
+  });
+
+  it("beachtet PSL-Ausnahmen (!www.ck unter *.ck)", () => {
+    expect(aligned("mail.www.ck", "www.ck")).toBe(true);
+    expect(aligned("evil.ck", "other.ck")).toBe(false);
   });
 });
