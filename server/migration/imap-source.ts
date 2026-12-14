@@ -46,6 +46,19 @@ const chunksOf = (uids: number[]): number[][] =>
   );
 
 /**
+ * Ein IMAP-Fehler in Worten, mit der Antwort des Servers, wo eine da ist: imapflow sagt oft nur
+ * „Command failed“ und hält die Antwort getrennt (`responseStatus`, `responseText`).
+ */
+export const imapErrorText = (error: unknown): string => {
+  const { responseStatus, responseText } = (error ?? {}) as {
+    responseStatus?: string;
+    responseText?: string;
+  };
+  const answer = [responseStatus, responseText].filter(Boolean).join(" ");
+  return answer ? `${errorText(error)} (${answer})` : errorText(error);
+};
+
+/**
  * Why a connection failed: the login (wrong or revoked app password), the server, or a server
  * that is not on the internet.
  */
@@ -93,7 +106,7 @@ export const openImap = async (
       ok: false,
       error: {
         reason: refused ? "login" : "server",
-        message: refused ? "Anmeldung abgelehnt" : errorText(error),
+        message: refused ? "Anmeldung abgelehnt" : imapErrorText(error),
       },
     };
   }

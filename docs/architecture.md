@@ -780,19 +780,33 @@ Stalwart is a mail server, not a mail client: it does not fetch other mailboxes,
 “from @gmail.com” must not leave through your own server, or it fails SPF and DMARC at the
 recipient. So the Kontext server does both:
 
-- **Receiving** (`fetcher.ts`): every two minutes (or “Fetch now”), the provider's inbox via
-  IMAP, read-only, with the same folder matching as the migration. Only what arrives after
-  connecting is fetched – on request also the current inbox. The mails land via
-  `Email/import` (server key) in the inbox or in a folder of their own named after the address;
-  duplicates drop out by Message-ID. The comparison is against the mails from one day before
-  the oldest new one, not against the whole account (`Email/query` with `after`; a search by
-  Message-ID would need Stalwart's header index, which is off by default). On the first run and
-  when the provider has rebuilt the inbox (new `UIDVALIDITY`, all mails show up again), Kontext
-  compares against the whole account. Drafts are matched separately: a draft carries the
-  Message-ID of the mail later sent from it, so that mail comes in as a mail of its own instead
-  of being taken for the draft (a draft that is already there still drops out). A big first run
-  stops at [Stalwart's upload quota](#umzug) and continues in the next runs (the account shows a
-  note). Mails and push appear like any other mail, also on the phone and in the mail client.
+- **Receiving** (`fetcher.ts`): every two minutes (or “Fetch now”), via IMAP, read-only, with the
+  same folder matching as the migration. Mails and push appear like any other mail, also on the
+  phone and in the mail client.
+  - *Which folders*: the provider's inbox; with “Also fetch the other folders” (`all_folders`,
+    chosen when connecting) every real folder. Views, spam and trash stay out as in the migration,
+    and so do drafts: one carries the Message-ID of the mail later sent from it (`folders.ts`). A
+    folder the provider refuses to open is skipped and named in the account's note. A run takes
+    the folders with the least new mail first (the inbox first among equals): a folder still
+    bringing over its old mail would otherwise use up the upload quota run after run, and what was
+    sent or arrived elsewhere since would wait behind it.
+  - *From when*: only what arrives after connecting, on request also what is there now; a folder
+    created later at the provider comes over completely. The state is kept per folder path
+    (`state`; older accounts kept only the inbox's).
+  - *Where to*: via `Email/import` (server key) into the person's own folders – the provider's
+    special folders on their role, so its Sent goes to Sent – or into a folder of their own named
+    after the address, with the provider's folders below it by name.
+  - *Duplicates*: they drop out by Message-ID, and a mail in several folders comes in once, as in
+    the migration. The comparison is against the mails from one day before the oldest new one,
+    not against the whole account (`Email/query` with `after`; a search by Message-ID would need
+    Stalwart's header index, which is off by default). On a folder's first run (also one created
+    later at the provider) and when the provider has rebuilt a folder (new `UIDVALIDITY`, all
+    mails show up again), Kontext compares against the whole account. Drafts are matched
+    separately: a draft carries the Message-ID of the mail later sent from it, so that mail comes
+    in as a mail of its own instead of being taken for the draft (a draft that is already there
+    still drops out).
+  - *Upload quota*: a big first run stops at [Stalwart's upload quota](#umzug) and continues in
+    the next runs (the account shows a note).
 - **Kontext leads**: read status, moving and deleting stay in Kontext; nothing is changed or
   deleted at the provider. That removes the need for two-way sync; anyone who wants to go back
   takes everything with them from the provider.
