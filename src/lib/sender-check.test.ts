@@ -200,6 +200,37 @@ describe("fromSender", () => {
     expect(fromSender("chef@gmail.com", [dmarcFail])).toBe(false);
     expect(fromSender("petra@keller-elektro.test", [unknownDomain])).toBe(false);
   });
+
+  // DMARC zählt nur SPF der MAIL-FROM-Identität (RFC 9989 §4.4.2, wie schon RFC 7489). Nur ein
+  // Ergebnis für HELO steht im Kopf, wenn bei Stalwart die Prüfung von MAIL FROM abgeschaltet ist
+  // (`spfFromVerify`); dann bestätigte ein „EHLO bank.de“ von einem Rechner, den der SPF-Eintrag von
+  // bank.de deckt, den Absender, und Bilder, Autocrypt und S/MIME kämen frei.
+  it("is not confirmed by SPF for the HELO name alone", () => {
+    const helo =
+      "mx.weber.de; spf=pass (mx.weber.de: domain of postmaster@bank.de designates 203.0.113.7 as permitted sender) smtp.helo=bank.de; dmarc=none header.from=bank.de";
+    expect(parseSenderCheck([helo])?.spf).toBeUndefined();
+    expect(fromSender("service@bank.de", [helo])).toBe(false);
+    // Daneben ein MAIL FROM, das nicht ausgerichtet ist: Auch da hilft der HELO-Name nicht.
+    const both =
+      "mx.weber.de; spf=pass smtp.helo=bank.de; spf=pass smtp.mailfrom=x@evil.test; dmarc=none header.from=bank.de";
+    expect(fromSender("service@bank.de", [both])).toBe(false);
+  });
+
+  it("is not confirmed by SPF for an empty MAIL FROM (bounce)", () => {
+    // Stalwart prüft bei „MAIL FROM:<>“ postmaster@<HELO> (RFC 7208 §2.4), schreibt aber
+    // „smtp.mailfrom=<>“ (crates/smtp/src/inbound/data.rs, mail-auth 0.17.1 src/auth_results.rs
+    // `set_spf_result`). Das ist keine Domain; ob es ausgerichtet ist, sagt Stalwarts DMARC.
+    const bounce =
+      "mx.weber.de; spf=pass (mx.weber.de: domain of postmaster@bank.de designates 203.0.113.7 as permitted sender) smtp.mailfrom=<>; dmarc=none header.from=bank.de";
+    expect(fromSender("mailer-daemon@bank.de", [bounce])).toBe(false);
+  });
+
+  it("is confirmed by SPF for an aligned MAIL FROM next to a HELO result", () => {
+    const both =
+      "mx.weber.de; spf=none smtp.helo=mx.provider.test; spf=pass smtp.mailfrom=bounce@news.firma.de; dmarc=none header.from=firma.de";
+    expect(parseSenderCheck([both])?.spf).toEqual({ result: "pass", domain: "news.firma.de" });
+    expect(fromSender("info@firma.de", [both])).toBe(true);
+  });
 });
 
 describe("senderWarnings", () => {

@@ -399,6 +399,12 @@ does not verify `firma.co.uk`, nor `evil.waw.pl` `firma.waw.pl`, nor `evil.duckd
 than 253 characters or an address literal is no domain and aligns with nothing. An SPF “softfail” alone does not warn,
 because forwarded mails often have it; “not set up” is common for small companies and only appears in the details.
 
+As in DMARC (RFC 9989 §4.4.2), SPF counts only for the MAIL FROM identity (`smtp.mailfrom`); a result for the HELO
+name alone (`smtp.helo`) is ignored. Stalwart checks both by default and then always writes `smtp.mailfrom` too, so a
+HELO result alone only appears with the MAIL FROM check turned off. For an empty MAIL FROM (a bounce) Stalwart checks
+`postmaster@<HELO>` but writes `smtp.mailfrom=<>` (mail-auth, `src/auth_results.rs`), which names no domain: such a
+mail is verified only by DMARC or an aligned DKIM signature, not by SPF.
+
 “First contact” (`src/lib/first-contact.ts`) uses the same header: only a mail with
 `Authentication-Results` on top, from no colleague (principal), own address or contact, can be
 one. For each such sender among the loaded mails of the list the app asks once whether the account
