@@ -18,15 +18,30 @@ IMAP and SMTP.
 
 - **Shared mailboxes** (info@, rechnung@) appear in every member's sidebar,
   with the full address – that is what they are called everywhere, also in the lists, in tasks,
-  in chat, in the calendar and in contacts.
+  in chat, in the calendar and in contacts. They are listed under “Mailboxes”, below your own
+  mailbox, which stays at the top. Every mailbox, your own included, is built the same: a
+  heading with its address (your own, with several addresses, with your name), the unread
+  mails in its inbox and “+” for a new folder; below it the standard folders, a thin line and
+  the mailbox's own folders, the inbox's subfolders first. In
+  the other mailboxes, Drafts, Snoozed, Spam and Trash only show while they hold mails.
   Replies go out as info@, with the name of the person who replied; the list
   shows who has already replied (“Jonas · 14:02”). Permissions per person: no access, read only,
   read and send. [More](architecture.md#gemeinsame-postfacher)
+- **Folding the sidebar:** every mailbox and “Mailboxes” fold in and out at their heading, as in
+  Outlook or Thunderbird; the heading only folds, it does not open the inbox. Your mailbox and
+  “Mailboxes” start unfolded, each mailbox in it folded in; the sidebar remembers your choice on
+  each device. While the open folder is in a folded-in part, its heading is marked.
 - **Assigning mails:** In info@, “Assign” gives a mail to a person (“Assign to me”, a
   colleague from the mailbox, nobody) and ticks it off as “Done”. Everyone in the mailbox sees it on the mail and
   in the list (“Anna”, “Done · Anna”); the filters “Assigned to me” and “Open” show what
   is still waiting for you or for the team. [More](architecture.md#mails-zuweisen)
-- **All inboxes** in one list: your own mailbox and the shared ones together.
+- **All inboxes** in one list: your own mailbox and the shared ones together. Next to it, the
+  same over all mailboxes: **All assigned to me** (your open mails from info@, rechnung@ and the
+  like, with their number), **All flagged** (with their number), **All snoozed** (what comes
+  back first on top) and **All sent** (also what went out from info@; no unread count). Each
+  row from another mailbox than your own names it; a mail opened there is read and answered in
+  its own mailbox.
+  [More](architecture.md#alle-posteingange)
 - **Several addresses** (aliases in Stalwart, for example in a second domain of the company):
   - Your own mailbox is named after the person instead of the main address; the tooltip in the
     sidebar shows all addresses.
@@ -63,17 +78,18 @@ IMAP and SMTP.
 - **Sorting the mail list:** the icon with the two arrows at the top of the list (also on the phone) –
   newest or oldest first, unread, flagged or mails with a category first (in the
   order of the categories), by sender or subject (A–Z), or largest first. Within
-  a group, the newest are at the top. The choice applies to all folders, “All inboxes” and
-  search and stays saved on the device. In conversation view the whole
+  a group, the newest are at the top. The choice applies to all folders, the lists over all
+  mailboxes such as “All inboxes”, and search and stays saved on the device. In conversation view the whole
   conversation counts: if one of its mails is flagged or unread, it is at the top, shown with
-  its newest mail. Snoozed (by the time of return) and “Scheduled” keep
-  their own order. Sorting happens on the server (JMAP `Email/query`, RFC 8621), also
+  its newest mail. Snoozed and “All snoozed” (by the time of return) and “Scheduled”
+  keep their own order. Sorting happens on the server (JMAP `Email/query`, RFC 8621), also
   when loading more.
 
   ![Inbox with the open “Sort by” menu, “Unread first” selected](screenshots/mail-sort.png)
 
 - **Folders and subfolders**, move by menu or by dragging, also between info@ and your
-  own folders.
+  own folders. “+” at a mailbox's heading (on desktop when hovering it) creates a folder there
+  where your permissions allow it.
 - **Managing folders:** “…” next to a folder in the sidebar (on desktop when hovering,
   on the phone always, in the folder screen) offers **Rename**, **Move** (under another
   of your own folders or all the way to the top) and **Delete**. When deleting, the mails in it go to the

@@ -23,10 +23,16 @@ type Props = {
   title: string;
   subtitle?: (total: number) => ReactNode;
   unread: number;
+  /** Die Zeilen nennen den Empfänger statt des Absenders (Gesendet). */
+  showRecipient?: boolean;
   filters?: ReactNode;
   empty?: string;
   /** Adds to each row, e.g. the folder and the words to mark in search results. */
   decorate?: (row: Row) => Row;
+  /** Puts the merged rows in another order, e.g. by when they come back from Wiedervorlage. */
+  arrange?: (rows: Row[]) => Row[];
+  /** Offers the sort menu; off where `arrange` decides the order. */
+  sortable?: boolean;
   dragMail?: (row: Row) => DraggedMail | undefined;
   /** Listed on top under their own heading, e.g. what came back from Wiedervorlage. */
   pinned?: { sources: Source[]; headings: { back: string; rest: string } };
@@ -38,9 +44,12 @@ export const MergedList = ({
   title,
   subtitle,
   unread,
+  showRecipient = false,
   filters,
   empty,
   decorate,
+  arrange,
+  sortable,
   dragMail,
   pinned,
 }: Props) => {
@@ -64,8 +73,9 @@ export const MergedList = ({
     const merged = pinned
       ? pinResurfaced(mergeFeeds(pinned.sources, pinnedFeeds), listed, pinned.headings)
       : listed;
-    return decorate ? merged.map(decorate) : merged;
-  }, [sources, feeds, decorate, sort, categoryMap, pinned, pinnedFeeds]);
+    const decorated = decorate ? merged.map(decorate) : merged;
+    return arrange ? arrange(decorated) : decorated;
+  }, [sources, feeds, decorate, arrange, sort, categoryMap, pinned, pinnedFeeds]);
   const loaded = sources.map(({ account }) => feeds[account.id]);
   const onNearEnd = useCallback(() => {
     for (const feed of Object.values(feeds)) if (feed?.hasMore && !feed.fetching) feed.fetchMore();
@@ -95,11 +105,12 @@ export const MergedList = ({
         isFetchingMore={loaded.some((feed) => feed?.fetching)}
         onNearEnd={onNearEnd}
         search={search}
-        showRecipient={false}
+        showRecipient={showRecipient}
         isDraft={false}
         filters={filters}
         empty={empty}
         dragMail={dragMail}
+        sortable={sortable}
       />
     </>
   );
@@ -115,7 +126,7 @@ const FeedSource = ({
   filter: EmailFilter;
   report: (accountId: string, feed: Feed) => void;
 }) => {
-  // Search hits stay single mails; the combined inbox follows the list setting.
+  // Search hits stay single mails; the combined folders follow the list setting.
   const grouped = useThreadView() && !("search" in filter);
   const list = useEmailList(accountId, filter, { collapse: grouped, sort: useMailSort() });
   const { data, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } = list;
