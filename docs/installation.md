@@ -895,9 +895,19 @@ chat, announcements, voicemail messages, faxes and recordings from telephony, an
 mails, with Documents also Schreibzeug's database (copy) and files, plus the server's settings
 without the Restic password and storage key ([Restore](#wiederherstellen)). Uploaded PST files are left out. Ideally use a bucket with **Object Lock**; then even an attacker with
 access to the server cannot delete the backups. This does not replace a GoBD archive for mail. Set the
-retention period in the bucket to 14 days at most: `backup.sh` keeps 14 days, 8 weeks and 12 months and
-removes the rest; files locked for longer cannot be deleted. The script reports that, but still checks
-the backup.
+retention period in the bucket to 14 days at most: `backup.sh` keeps every snapshot of the last 15 days,
+then 8 weeks and 12 months, and removes the rest; files locked for longer cannot be deleted. The script
+reports that, but still checks the backup.
+
+Lock the prefixes `data/` (the backed-up data itself), `snapshots/`, `keys/` and `config`. Leave out
+`locks/` (restic's own lock files, removed after every run) and `index/` (rewritten when tidying up
+removes or repacks data; `restic repair index` rebuilds it from `data/`). With Cloudflare R2: *R2 → the
+bucket → Settings → Bucket lock rules*, one rule per prefix, *Retention: 14 days*.
+
+Snapshots no longer collide with the lock: `backup.sh` deletes none younger than 15 days, one day more than the lock: restic counts from a snapshot's start, the lock from the upload at the end. Tidying up can
+still try to delete young files in `data/` now and then, for example a partly used pack it repacks or
+one left behind by an interrupted run. R2 refuses, restic retries for some minutes and then carries on;
+the backup itself stays complete, and the file goes once its lock has run out.
 
 The target is **not on the server itself**: if the server fails or is taken over, a backup next to it
 would be gone too, and it would fill the disk on which Stalwart accepts mail. Suitable targets:
