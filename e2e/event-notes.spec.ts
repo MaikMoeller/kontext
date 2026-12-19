@@ -220,6 +220,38 @@ test.describe("Links als Text mit Adresse in spitzen Klammern (#582)", () => {
   });
 });
 
+test.describe("Eingeklappte Notizen (#583)", () => {
+  test("Tab in eine eingeklappte Einladung klappt sie auf, der Link bleibt sichtbar", async ({
+    page,
+  }) => {
+    const event = await addEvent({
+      title: unique("Abstimmung Elektroplanung"),
+      description: teamsInvitationHtml,
+      descriptionContentType: "text/html",
+    });
+    try {
+      await login(page);
+      const dialog = await open(page, event.id);
+      await expect(dialog.getByRole("button", { name: "Mehr anzeigen" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      const frame = dialog.frameLocator("iframe[title='Notizen']");
+      await frame.getByRole("link", { name: "Besprechung jetzt beitreten" }).focus();
+      await page.keyboard.press("Tab");
+      const dialIn = frame.getByRole("link", { name: /\+49 69/ });
+      await expect(dialIn).toBeFocused();
+      await expect(dialog.getByRole("button", { name: "Weniger anzeigen" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await expect(dialIn).toBeInViewport();
+    } finally {
+      await event.remove();
+    }
+  });
+});
+
 test.describe("Notizen eines Termins am Handy @phone", () => {
   test("Adressen in Notizen aus Text sind Links", async ({ page }) => {
     const event = await addEvent({
@@ -233,6 +265,36 @@ test.describe("Notizen eines Termins am Handy @phone", () => {
       await expect(link).toHaveAttribute("href", "https://bau.test/plan.pdf");
       await expect(link).toHaveAttribute("target", "_blank");
       await expect(dialog.getByText("Bitte ausdrucken.")).toBeVisible();
+    } finally {
+      await event.remove();
+    }
+  });
+
+  test("lange Notizen sind eingeklappt, Bearbeiten bleibt ohne Scrollen erreichbar (#583)", async ({
+    page,
+  }) => {
+    const event = await addEvent({
+      title: unique("Abstimmung Elektroplanung"),
+      description: teamsInvitationHtml,
+      descriptionContentType: "text/html",
+    });
+    try {
+      await login(page);
+      const dialog = await open(page, event.id);
+      const more = dialog.getByRole("button", { name: "Mehr anzeigen" });
+      await expect(more).toHaveAttribute("aria-expanded", "false");
+      await expect(dialog.getByRole("button", { name: "Bearbeiten" })).toBeInViewport();
+
+      await more.tap();
+      await expect(dialog.getByRole("button", { name: "Weniger anzeigen" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      const last = dialog
+        .frameLocator("iframe[title='Notizen']")
+        .getByRole("link", { name: "Einwahl-PIN zurücksetzen" });
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport();
     } finally {
       await event.remove();
     }
