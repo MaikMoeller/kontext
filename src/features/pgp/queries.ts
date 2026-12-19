@@ -1,6 +1,7 @@
 /**
- * OpenPGP keys from Kontext's server (/api/pgp): one's own, locked as the browser made it, and
- * others' public keys; plus the key unlocked in this tab (kept in memory only, gone on reload).
+ * OpenPGP-Schlüssel vom Server von Kontext (/api/pgp): der eigene, gesperrt, wie der Browser ihn
+ * gemacht hat, und die öffentlichen Schlüssel anderer; dazu der in diesem Tab entsperrte Schlüssel
+ * (im Arbeitsspeicher; kept-unlocked.ts behält ihn auf diesem Gerät, wenn man es wählt).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PrivateKey } from "openpgp";
@@ -24,9 +25,10 @@ const send = async <T>(method: string, path: string, body?: unknown): Promise<T>
   return result;
 };
 
-export const useOwnKey = () =>
+export const useOwnKey = ({ enabled = true } = {}) =>
   useQuery({
     queryKey: OWN,
+    enabled,
     queryFn: async () => (await send<{ key: OwnKey | null }>("GET", "/me")).key,
   });
 
@@ -75,7 +77,7 @@ export const usePgpActions = () => {
   };
 };
 
-/** The unlocked key of this tab: in memory only, never stored. */
+/** Der entsperrte Schlüssel dieses Tabs, im Arbeitsspeicher (behalten nur über kept-unlocked). */
 let unlocked: PrivateKey | null = null;
 const listeners = new Set<() => void>();
 const tell = () => {
@@ -95,11 +97,10 @@ export const lock = () => {
   tell();
 };
 
-export const useUnlockedKey = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => unlocked,
-  );
+/** Hört auf jedes Entsperren und Sperren in diesem Tab; gibt das Abmelden zurück. */
+export const subscribeUnlocked = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+export const useUnlockedKey = () => useSyncExternalStore(subscribeUnlocked, () => unlocked);

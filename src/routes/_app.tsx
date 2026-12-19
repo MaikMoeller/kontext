@@ -10,6 +10,7 @@ import { DocumentsHost } from "@/features/documents/documents-host";
 import { useLive } from "@/features/live/use-live";
 import { keepPushSubscription } from "@/features/notifications/device-settings";
 import { NotificationBell } from "@/features/notifications/notification-bell";
+import { useKeptUnlocked } from "@/features/pgp/kept-unlocked";
 import { PhoneHost } from "@/features/phone/phone-host";
 import { SecureCodesDialog } from "@/features/secure/codes-dialog";
 import { subscribeToChanges } from "@/jmap/push";
@@ -60,6 +61,9 @@ function AppLayout() {
   // Notifications with Kontext closed: this browser's subscription belongs to this sign-in.
   useEffect(() => void keepPushSubscription(), []);
   useLive(useMe(), useChatAnnouncer());
+  // Der eigene Schlüssel, auf diesem Gerät entsperrt behalten, wenn man es wählt (Einstellungen →
+  // Verschlüsselung).
+  useKeptUnlocked();
   // Unread mail of all inboxes and unread chat messages on the app's icon.
   const unreadMail = useInboxes().reduce((sum, inbox) => sum + inbox.mailbox.unreadEmails, 0);
   useAppBadge(unreadMail + totalUnread(useChannels().channels));
