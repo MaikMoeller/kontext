@@ -350,6 +350,8 @@ test.describe("Mail", () => {
     await page.getByRole("button", { name: "Weitere Aktionen" }).click();
     await page.getByRole("menuitem", { name: "Verschieben nach …" }).click();
     await page.getByRole("menuitem", { name: folder }).click();
+    // Im selben Postfach nennt der Hinweis nur den Ordner (#554).
+    await expect(page.getByRole("status")).toContainText(`Nach „${folder}“ verschoben`);
     await expect(page.getByRole("list", { name: "Posteingang" }).getByText(subject)).toHaveCount(0);
     await page.getByRole("link", { name: folder }).click();
     await expect(page.getByRole("list", { name: folder }).getByText(subject)).toBeVisible();
@@ -469,6 +471,10 @@ test.describe("Gemeinsames Postfach erkennen und verschieben", () => {
     await expect(menu).toContainText("info@weber-haustechnik.test");
     await expect(menu).toContainText("Mein Postfach");
     await menu.getByRole("menuitem", { name: "Steuerberater" }).click();
+    // Aus info@ ins eigene Postfach: Der Hinweis nennt das Ziel, wie beim Ziehen (#554).
+    await expect(page.getByRole("status")).toContainText(
+      `Nach „Steuerberater“ in ${address("jonas")} verschoben`,
+    );
     await expect(page.getByRole("list", { name: "Posteingang" }).getByText(subject)).toHaveCount(0);
 
     // Die eigenen Ordner stehen oben, auch während info@ offen ist.
@@ -486,7 +492,10 @@ test.describe("Gemeinsames Postfach erkennen und verschieben", () => {
     });
     await expect(row).toContainText("info@");
     await row.dragTo(page.getByRole("link", { name: "Lieferanten" }));
-    await expect(page.getByRole("status")).toHaveText("Nach „Lieferanten“ verschoben");
+    // Aus info@ ins eigene Postfach: Der Hinweis nennt das Ziel (#554).
+    await expect(page.getByRole("status")).toHaveText(
+      `Nach „Lieferanten“ in ${address("jonas")} verschoben`,
+    );
     await expect(row).toHaveCount(0);
 
     await page.getByRole("link", { name: "Lieferanten" }).click();
