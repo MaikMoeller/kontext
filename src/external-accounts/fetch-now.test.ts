@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ExternalAccount } from "@/external-accounts/api";
-import { fetchable, fetchNote, lastFetch, showsFetchNow } from "@/external-accounts/fetch-now";
+import {
+  fetchAll,
+  fetchable,
+  fetchNote,
+  lastFetch,
+  showsFetchNow,
+} from "@/external-accounts/fetch-now";
 
 const account = (
   id: string,
@@ -68,5 +74,42 @@ describe("Jetzt abrufen in der Liste", () => {
     ];
     expect(fetchNote(accounts)?.id).toBe("c");
     expect(fetchNote([account("a")])).toBeUndefined();
+  });
+
+  it("meldet keinen Fehler, wenn nur ein Konto abgelehnt wird und die anderen abrufen", async () => {
+    const fetchOne = (id: string) =>
+      id === "b" ? Promise.reject(new Error("Not found")) : Promise.resolve();
+    await expect(fetchAll([account("a"), account("b")], fetchOne)).resolves.toBeUndefined();
+  });
+
+  it("meldet den Fehler, wenn kein Konto abgerufen werden konnte", async () => {
+    const fetchOne = () => Promise.reject(new Error("Server nicht erreichbar"));
+    await expect(fetchAll([account("a"), account("b")], fetchOne)).rejects.toThrow(
+      "Server nicht erreichbar",
+    );
+  });
+  it("ruft bei leerer Liste oder nur abgelehnten Anmeldungen nichts ab und meldet keinen Fehler", async () => {
+    const called: string[] = [];
+    const fetchOne = (id: string) => {
+      called.push(id);
+      return Promise.reject(new Error("Login failed"));
+    };
+    await expect(fetchAll([], fetchOne)).resolves.toBeUndefined();
+    await expect(
+      fetchAll([account("x", { status: "login-failed" })], fetchOne),
+    ).resolves.toBeUndefined();
+    expect(called).toEqual([]);
+  });
+
+  it("ruft nur die abrufbaren Konten ab, ohne fehlgeschlagene Anmeldung", async () => {
+    const called: string[] = [];
+    const fetchOne = async (id: string) => {
+      called.push(id);
+    };
+    await fetchAll(
+      [account("a"), account("b", { status: "login-failed" }), account("c", { status: "running" })],
+      fetchOne,
+    );
+    expect(called).toEqual(["a", "c"]);
   });
 });
