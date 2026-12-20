@@ -48,7 +48,10 @@ vi.mock("./queries", () => ({
     ],
   }),
 }));
-vi.mock("./reply-buttons", () => ({ QuickReply: stub.none, ReplyButtons: stub.none }));
+vi.mock("./reply-buttons", () => ({
+  QuickReply: stub.none,
+  ReplyButtons: () => <span>Antwort-Leiste</span>,
+}));
 
 import { ConversationView } from "./conversation-view";
 
@@ -110,7 +113,8 @@ describe("ConversationView: in der Liste gewählt", () => {
     // von Hand zu war (#564: „Die in der Liste gewählte Mail wird in der Ansicht angesprungen“).
     // jsdom scrollt nicht; die Ansicht springt zur gewählten Karte.
     Element.prototype.scrollIntoView = vi.fn();
-    stub.thread = [mail("a", 3, { inbox: true }), mail("b", 4, { inbox: true })];
+    // a ist ungelesen und beginnt deshalb offen.
+    stub.thread = [mail("a", 3, { inbox: true }, { keywords: {} }), mail("b", 4, { inbox: true })];
     const inbox = {
       id: "inbox",
       role: "inbox",
@@ -126,5 +130,101 @@ describe("ConversationView: in der Liste gewählt", () => {
       <ConversationView accountId="a" mailbox={inbox} email={stub.thread[0] as never} />,
     );
     expect(cardA().querySelector('[aria-expanded="false"]')).toBeNull();
+  });
+});
+
+describe("ConversationView: welche Karten offen sind", () => {
+  // Tom schreibt (a), Jonas antwortet (b, gesendet), Tom fragt nach (c).
+  const inbox = {
+    id: "inbox",
+    role: "inbox",
+    myRights: { maySetSeen: true },
+  } as unknown as Mailbox;
+  const isOpen = (view: ReturnType<typeof render>, id: string) =>
+    view.container.querySelector(`#mail-card-${id} [aria-expanded="false"]`) === null;
+  const show = (email: EmailSummary) =>
+    render(<ConversationView accountId="a" mailbox={inbox} email={email as never} />);
+
+  it("zeigt gelesene ältere Mails als Zeile und nur die neueste offen", () => {
+    // Jonas öffnet eine Unterhaltung, die er schon kennt: der Verlauf soll ihn nicht zuschütten.
+    stub.thread = [
+      mail("a", 3, { inbox: true }),
+      mail("b", 4, { sent: true }),
+      mail("c", 5, { inbox: true }),
+    ];
+    const view = show(stub.thread[2] as EmailSummary);
+    expect(["a", "b", "c"].map((id) => isOpen(view, id))).toEqual([false, false, true]);
+  });
+
+  it("öffnet die ungelesenen und lässt sie offen, wenn sie gelesen werden", () => {
+    // b und c kamen neu; offen werden sie gelesen markiert und sollen dabei nicht zuklappen.
+    stub.thread = [
+      mail("a", 3, { inbox: true }),
+      mail("b", 4, { inbox: true }, { keywords: {} }),
+      mail("c", 5, { inbox: true }, { keywords: {} }),
+    ];
+    const view = show(stub.thread[2] as EmailSummary);
+    expect(["a", "b", "c"].map((id) => isOpen(view, id))).toEqual([false, true, true]);
+    stub.thread = stub.thread.map((one) => ({
+      ...(one as EmailSummary),
+      keywords: { $seen: true },
+    }));
+    view.rerender(
+      <ConversationView accountId="a" mailbox={inbox} email={stub.thread[2] as never} />,
+    );
+    expect(["a", "b", "c"].map((id) => isOpen(view, id))).toEqual([false, true, true]);
+  });
+
+  it("öffnet eine Zeile auf Klick", () => {
+    stub.thread = [mail("a", 3, { inbox: true }), mail("b", 4, { inbox: true })];
+    const view = show(stub.thread[1] as EmailSummary);
+    fireEvent.click(view.container.querySelector('#mail-card-a [aria-expanded="false"]')!);
+    expect(isOpen(view, "a")).toBe(true);
+  });
+
+  it("stellt die Antwort unter die Karte der neuesten Mail, nicht in den Kopf", () => {
+    stub.thread = [mail("a", 3, { inbox: true }), mail("b", 4, { inbox: true })];
+    const view = show(stub.thread[0] as EmailSummary);
+    expect(view.container.querySelector("#mail-card-b")?.textContent).toContain("Antwort-Leiste");
+    expect(view.container.querySelector("#mail-card-a")?.textContent).not.toContain(
+      "Antwort-Leiste",
+    );
+    expect(view.container.querySelector("header")?.textContent).not.toContain("Antwort-Leiste");
+  });
+});
+
+describe("ConversationView: in derselben Unterhaltung weiter", () => {
+  const inbox = {
+    id: "inbox",
+    role: "inbox",
+    myRights: { maySetSeen: true },
+  } as unknown as Mailbox;
+  const isOpen = (view: ReturnType<typeof render>, id: string) =>
+    view.container.querySelector(`#mail-card-${id} [aria-expanded="false"]`) === null;
+  const show = (email: EmailSummary) => (
+    <ConversationView accountId="a" mailbox={inbox} email={email as never} />
+  );
+
+  it("klappt zu, was nur als gewählte oder neueste offen war, wenn man die neue Mail in der Liste wählt", () => {
+    // Wie in e2e/conversation.spec.ts: Jonas liest a, antwortet (b), Tom antwortet (c), und Jonas
+    // klickt c in der Liste an, ohne dass die Ansicht neu beginnt (gleicher Thread). Offen sein
+    // sollen wie beim Öffnen nur die neueste, die gewählte und die ungelesenen, nicht a und b.
+    Element.prototype.scrollIntoView = vi.fn();
+    stub.thread = [mail("a", 3, { inbox: true }), mail("b", 4, { sent: true })];
+    const view = render(show(stub.thread[0] as EmailSummary));
+    expect(["a", "b"].map((id) => isOpen(view, id))).toEqual([true, true]);
+    stub.thread = [...stub.thread, mail("c", 5, { inbox: true }, { keywords: {} })];
+    view.rerender(show(stub.thread[0] as EmailSummary));
+    view.rerender(show(stub.thread[2] as EmailSummary));
+    expect(["a", "b", "c"].map((id) => isOpen(view, id))).toEqual([false, false, true]);
+  });
+
+  it("lässt die Karte offen, die man liest, wenn eine neue Mail dazukommt", () => {
+    // Jonas liest b; Tom schreibt c. Was er gerade liest, soll ihm nicht unter den Augen zuklappen.
+    stub.thread = [mail("a", 3, { inbox: true }), mail("b", 4, { inbox: true })];
+    const view = render(show(stub.thread[0] as EmailSummary));
+    stub.thread = [...stub.thread, mail("c", 5, { inbox: true }, { keywords: {} })];
+    view.rerender(show(stub.thread[0] as EmailSummary));
+    expect(["a", "b", "c"].map((id) => isOpen(view, id))).toEqual([true, true, true]);
   });
 });
