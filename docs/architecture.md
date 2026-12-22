@@ -2845,7 +2845,9 @@ When a session ends (signing out, “Sign out” under Access, a revoked app pas
 disconnected agent, the company admin ending all sessions of a person), the server first
 revokes its refresh token at Stalwart (RFC 7009, `/auth/revoke`, `Grants.end` in
 `server/auth.ts`). This ends the grant in Stalwart along with all tokens; without it, it would stay in
-the list of grants until the refresh token expires, even though nobody has it anymore.
+the list of grants until the refresh token expires, even though nobody has it anymore. The server
+waits for this for at most 10 seconds, also when several sessions end at once; if it fails or takes
+longer, the session ends anyway (`server/end-grant.ts`).
 
 ### Access { #zugange }
 
@@ -3089,9 +3091,9 @@ person's token, `endSessionsOf` in `server/wiring/sign-in.ts`); anyone without a
 
 These sessions end after every such change, also when Stalwart refuses it or does not answer; at worst
 someone signs in again (`server/company/ending-sessions.ts`). If the answer takes longer than 30
-seconds, they end once before it and once after. Ending the tokens at Stalwart gets at most 10 seconds,
-Schreibzeug 15; Kontext's own sessions end either way. The company admin still shows what Stalwart
-answered.
+seconds, they end once before it and once after. Schreibzeug gets at most 15 seconds, the tokens at
+Stalwart the limit under [Sign-in](#anmeldung); Kontext's own sessions end either way. The company
+admin still shows what Stalwart answered.
 
 If signing out of Documents fails, it runs again in the background until it succeeds, at the same
 intervals as the sync of a mailbox above (`createSignOut` in `server/documents/schreibzeug.ts`); nobody
