@@ -47,7 +47,8 @@ flowchart LR
   respond. Anything that changes something with the session cookie (POST, PUT, PATCH, DELETE) must come from
   Kontext's own pages (`Sec-Fetch-Site`, otherwise `Origin` or `Referer`; `server/csrf.ts` via
   `@speicherstadt/auth-security/origin`) – otherwise a page under the same domain, such as Schreibzeug,
-  could send requests with the cookie. Client IP addresses for rate limits and `X-Forwarded-For` to
+  could send requests with the cookie. Better Auth checks the origin of the requests under `/api/auth` itself;
+  signing out does more than Better Auth and checks it first (`server/wiring/sign-in.ts`). Client IP addresses for rate limits and `X-Forwarded-For` to
   Stalwart are resolved only through trusted proxies (`server/client-ip.ts` via
   `@speicherstadt/auth-security/client-ip`, configurable with `TRUSTED_PROXIES`), and Better Auth
   runs with the shared security baseline (`server/auth.ts` via `@speicherstadt/auth-baseline`:
@@ -197,7 +198,7 @@ shows and in which order ([Mail](mail.md#im-team)) is decided in `src/lib/mailbo
 As in Bulwark
 ([`lib/compact-shared-mailbox.ts`](https://github.com/bulwarkmail/webmail/blob/e7657496eed6cff3e1d0b6a428143932594b0e44/lib/compact-shared-mailbox.ts)),
 with Snoozed in place of Bulwark's Scheduled. Each mailbox and “Mailboxes” fold in and
-out through one component (`src/features/mail/sidebar-section.tsx`); it keeps per device (`localStorage`) only the parts
+out through one component (`src/features/mail/sidebar-section.tsx`); it keeps per device (`localStorage`, until you sign out) only the parts
 someone set differently from how they start, so one list covers those that start unfolded and
 those that start folded in. The folder lists are the ones “All inboxes” loads anyway, so
 unfolding costs no request.
@@ -1690,7 +1691,7 @@ copy it); until then search does not find everything. The company administration
 `Kontext-Server`).
 
 Suggestions while typing come from the contacts (for `von:`/`an:`), the folders (for `in:`), the
-operators and the recent searches (per device in the browser).
+operators and the recent searches (per device in the browser, until you sign out).
 
 ### Searching events and tasks { #termine-und-aufgaben-suchen }
 
@@ -2824,14 +2825,33 @@ the app stays signed in on the phone until you sign out (session 90 days, renewe
 starts with nothing of the account in memory; this holds for every store, also new ones. It applies
 to “Sign out” in the menu, signing out after inactivity, a session that ended elsewhere, and
 Kontext's other open tabs, also when one of them only finds that the session is gone
-(`BroadcastChannel`, `src/auth/signed-out.ts`; public pages stay, and a draft being saved there is
-finished first). A page the browser kept for its back button (back/forward cache) loads again as
-well, as no tab's message reaches it there; it goes blank at once and saves an open draft first.
+(`BroadcastChannel`, `src/auth/signed-out.ts`; public pages stay and load again once they lead into
+the app). A page the browser kept for its back button (back/forward cache) loads again as well, as no
+tab's message reaches it there. Both go blank at once and finish saving an open draft before they load
+again.
 Signing out waits at most five seconds for each step (Documents and the kept key, then the server),
-and the new page starts at the sign-in even when the server did not answer. That holds for this one
-start: the session on the server ends only when the request arrives there, and any later start asks
-the server as usual. The demo keeps its page: its data lives there, and whoever switches the
-person should find it again.
+and the new page starts at the sign-in even when the server did not answer. Before the first
+step, the browser remembers the open sign-out: the session's id, which signs nobody in. It is in
+`localStorage` for all tabs, so after a new sign-in in one tab the others mean that session too. The next
+start, and the next sign-in, sends it again before anything else; until the server confirms it, the
+app starts at the sign-in. The request names the session it means, and the server ends only that one,
+so a new sign-in stays, also one that came back from the company's identity provider. Where the
+browser refuses `localStorage`, a later start asks the server as usual.
+
+“Sign out” and signing out after inactivity also clear at once what the browser kept of the account
+(`src/auth/account-data.ts`): recent searches, ignored contact suggestions, what the bell has shown,
+folded mailboxes and files shared with Kontext but not sent yet. They also end this
+browser's push subscription and close the notifications shown; the next sign-in subscribes again. Sending an
+open sign-out again clears all this once more, as another tab may have kept something in between; a file just
+shared that this page opens after the sign-in stays. A session
+that ended elsewhere or expired leaves all this. Settings such as theme, language, sorting and hidden Birthdays and Tasks due stay, and so
+does who has seen the [tour](app.md#einfuhrung-beim-ersten-start). The browser's cache of attachments, files
+and photos goes with the server's answer
+([`Clear-Site-Data: "cache"`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data):
+Chrome, Safari 17, Firefox 138); the app itself is in the service worker's cache and stays. Private answers
+also carry `Vary: Cookie` (`server/headers.ts`), so a cached one only counts for the session that loaded it;
+answers under `/api` that say nothing about caching get `no-store`. The demo keeps its page: its data lives
+there, and whoever switches the person should find it again.
 
 If Stalwart rejects an access token that has not yet expired (401), it no longer knows the grant
 – for example after the migration to a new Stalwart (0.16 to 1.0) or a

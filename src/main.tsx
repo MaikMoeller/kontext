@@ -4,8 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useCallback } from "react";
 import { createRoot } from "react-dom/client";
-import { AuthProvider, askSession, createAppClient } from "@/auth/auth";
-import { markSignedOut, onTabsNews, takeSignedOut, tellTabs } from "@/auth/signed-out";
+import { forgetAccountData } from "@/auth/account-data";
+import { AuthProvider, askSession, catchUpSignOut, createAppClient } from "@/auth/auth";
+import { markSignedOut, onTabsNews, openSignOut, takeSignedOut, tellTabs } from "@/auth/signed-out";
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -50,13 +51,15 @@ const leaveApp = () => {
   window.location.reload();
 };
 
-const leaveSignedOut = () => {
-  markSignedOut();
-  leaveApp();
-};
-
 /** So lange darf der Speicher des Browsers das Ende der Sitzung aufhalten. */
 const FORGET_LIMIT_MS = 5_000;
+
+const leaveSignedOut = () => {
+  markSignedOut();
+  // Erst abräumen: Danach schreibt keine Ansicht mehr etwas zurück.
+  root.unmount();
+  void withinLimit(forgetAccountData, FORGET_LIMIT_MS).then(leaveApp);
+};
 
 /**
  * Die Sitzung endete auf dem Server (anderswo abgemeldet, abgelaufen): zurück zur Anmeldung. Ein
@@ -70,14 +73,19 @@ const onUnauthorized = () => {
 
 /** Erst Schreibzeug in seinem Frame, solange es noch da ist; dann der behaltene Schlüssel. */
 const beforeSignOut = async () => {
+  // Schon jetzt, falls jemand den Tab gleich schließt; was bis zum Ende der Sitzung noch dazukommt,
+  // räumt leaveSignedOut ab. Die Demo behält ihre Daten (onAuthChange).
+  if (import.meta.env.MODE !== "demo") void withinLimit(forgetAccountData, FORGET_LIMIT_MS);
   await signOutFrame().catch(() => undefined);
   await lockKept();
 };
 const makeClient = () => createAppClient(onUnauthorized);
 
-// Nach dem Abmelden gilt die Anmeldung als beendet, auch wenn der Server nicht zu erreichen war.
-const session = takeSignedOut() ? null : await askSession();
-const signedIn = session === "signed-in";
+// Nach dem Abmelden gilt die Anmeldung als beendet, auch wenn der Server nicht zu erreichen war;
+// der nächste Start holt es zuerst nach und zeigt die Anmeldung, bis es gelingt.
+const session = takeSignedOut() || !(await catchUpSignOut()) ? null : await askSession();
+// Inzwischen kann ein anderer Tab abgemeldet haben; seine Nachricht kam hier noch nicht an.
+const signedIn = session === "signed-in" && openSignOut() === null;
 // Die Sitzung war schon beim Start weg (abgelaufen, anderswo abgemeldet, Cookies gelöscht): Auch
 // dann endet „bis zur Abmeldung“, sonst öffnete die nächste Anmeldung den Schlüssel ohne Passphrase.
 if (!signedIn) void forgetKept();
@@ -97,20 +105,53 @@ const routerContext: { client: JmapClient | null; queryClient: QueryClient } = {
 const showsAccount = () =>
   import.meta.env.MODE !== "demo" && routerContext.client !== null && opensApp(routePath());
 
-// Alle Tabs teilen die Sitzung: Endet sie in einem, enden die anderen mit. Vorher wird fertig, was
-// ein offener Entwurf gerade speichert; das Neuladen bräche es ab.
+/**
+ * Zu sehen und zu bedienen ist sofort nichts mehr. Vorher wird aber fertig, was ein offener Entwurf
+ * gerade speichert; das Neuladen bräche es ab.
+ */
+const hideAndLeave = (leave: () => void) => {
+  // Sonst löst die Eingabetaste noch den Knopf aus, der gerade den Fokus hat. Liegt der Fokus in
+  // einem Rahmen, ist das hier der Rahmen.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  document.body.hidden = true;
+  void flushDrafts().then(leave);
+};
+
+/**
+ * Eine öffentliche Seite bleibt stehen. Geht es von ihr in die App, etwa über eine angeklickte
+ * Mitteilung, beginnt die Seite neu: Ihr Arbeitsspeicher kennt noch das Konto von vorher.
+ */
+const restartOnEntry = () => {
+  if (import.meta.env.MODE === "demo" || routerContext.client === null) return;
+  const stop = router.subscribe("onBeforeLoad", ({ toLocation }) => {
+    if (!opensApp(toLocation.pathname)) return;
+    stop();
+    hideAndLeave(leaveApp);
+  });
+};
+
+/**
+ * Abgemeldet hat ein anderer Tab, und der räumt auch auf. Hier käme es womöglich zu spät: Einen Tab
+ * im Hintergrund hält der Browser mittendrin an, und wenn er weitermacht, gehören die Einträge und
+ * die Mitteilungen vielleicht schon einer neuen Anmeldung.
+ */
+const leaveWithOtherTab = () => {
+  markSignedOut();
+  leaveApp();
+};
+
+// Alle Tabs teilen die Sitzung: Endet sie in einem, enden die anderen mit.
 onTabsNews((news) => {
-  if (!showsAccount()) return;
-  void flushDrafts().then(news === "signed-out" ? leaveSignedOut : leaveApp);
+  if (showsAccount()) hideAndLeave(news === "signed-out" ? leaveWithOtherTab : leaveApp);
+  else restartOnEntry();
 });
 
 // „Zurück“ holt eine Seite, die der Browser aufgehoben hat, samt Arbeitsspeicher wieder. Solange sie
-// weg war, erreichte sie keine Nachricht der anderen Tabs: Sie beginnt neu und fragt den Server. Zu
-// sehen ist sofort nichts mehr; ein offener Entwurf wird vorher noch gespeichert, wie oben.
+// weg war, erreichte sie keine Nachricht der anderen Tabs: Sie beginnt neu und fragt den Server.
 window.addEventListener("pageshow", ({ persisted }) => {
-  if (!persisted || !showsAccount()) return;
-  document.body.hidden = true;
-  void flushDrafts().then(leaveApp);
+  if (!persisted) return;
+  if (showsAccount()) hideAndLeave(leaveApp);
+  else restartOnEntry();
 });
 
 // Die leere Seite nimmt auch keine Tasten an: Die Kürzel hören am Dokument zu, auch wenn nichts zu

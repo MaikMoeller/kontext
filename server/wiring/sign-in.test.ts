@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { Hono } from "hono";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "../db";
 import type { Person, Schreibzeug } from "../documents/schreibzeug";
 import type { SignIn } from "./sign-in";
@@ -12,6 +12,9 @@ vi.mock("../db", async () => ({
 
 const { schema } = await import("../db");
 const { endSessionsOf, mountSignIn } = await import("./sign-in");
+
+const APP = "https://kontext.firma.test";
+const OWN = { origin: APP, "sec-fetch-site": "same-origin" };
 
 const anna = { id: "u1", email: "anna@weber.test", name: "Anna" };
 const LIMIT_MS = 20;
@@ -97,6 +100,7 @@ describe("Sitzungen beenden", () => {
     const { db, grants, documents, done } = setup(end);
     const auth = {
       api: { getSession: async () => ({ session: { id: "s1" }, user: anna }) },
+      options: { baseURL: APP },
       handler: async () => {
         done.push("abgemeldet");
         return Response.json({ success: true });
@@ -104,9 +108,94 @@ describe("Sitzungen beenden", () => {
     } as unknown as SignIn["auth"];
     const app = new Hono();
     mountSignIn(app, { db, grants, auth, documents } as SignIn, LIMIT_MS);
-    const response = await app.request("/api/auth/sign-out", { method: "POST" });
+    const response = await app.request("/api/auth/sign-out", { method: "POST", headers: OWN });
     expect(response.status).toBe(200);
     expect(done).toEqual(["Token s1", "Dokumente anna@weber.test", "abgemeldet"]);
     warn.mockRestore();
+  });
+});
+
+const getSession = vi.fn();
+const handler = vi.fn();
+const end = vi.fn();
+const endSessions = vi.fn();
+
+const app = new Hono();
+mountSignIn(app, {
+  db: {},
+  grants: { end },
+  auth: { api: { getSession }, handler, options: { baseURL: APP } },
+  documents: { endSessions },
+} as unknown as SignIn);
+
+const signOut = (headers: Record<string, string>, body: unknown = {}, path = "sign-out") =>
+  app.request(`${APP}/api/auth/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: "session=x", ...headers },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /api/auth/sign-out", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    getSession.mockResolvedValue({
+      session: { id: "s1" },
+      user: { id: "u1", email: "anna@firma.test", name: "Anna" },
+    });
+    handler.mockImplementation(async () => Response.json({ success: true }));
+    endSessions.mockResolvedValue(undefined);
+  });
+
+  it("beendet die Sitzung samt Zugang zum Mailserver und Dokumente", async () => {
+    expect((await signOut(OWN)).status).toBe(200);
+    expect(end).toHaveBeenCalledWith("s1");
+    expect(endSessions).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["einer Schwesterdomain", { origin: "https://www.firma.test", "sec-fetch-site": "same-site" }],
+    ["einer fremden Seite", { origin: "https://andere.test", "sec-fetch-site": "cross-site" }],
+    ["einer Seite ohne Fetch Metadata", { origin: "https://www.firma.test" }],
+    ["einer Seite ohne Namen", { origin: "null" }],
+    ["unbekannter Herkunft", {}],
+  ])("tut nichts bei einer Anfrage %s", async (_name, headers) => {
+    for (const path of ["sign-out", "sign%2Dout"]) {
+      expect((await signOut(headers as Record<string, string>, {}, path)).status).toBe(403);
+    }
+    expect(end).not.toHaveBeenCalled();
+    expect(endSessions).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("beendet beim Nachholen nur die Sitzung, die gemeint war", async () => {
+    const other = await signOut(OWN, { session: "s0" });
+    expect(other.status).toBe(200);
+    expect(other.headers.has("clear-site-data")).toBe(false);
+    expect(end).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    expect((await signOut(OWN, { session: "s1" })).status).toBe(200);
+    expect(end).toHaveBeenCalledWith("s1");
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("lässt beim Nachholen das Cookie, denn es kann inzwischen das einer neuen Anmeldung sein", async () => {
+    handler.mockImplementation(
+      async () => new Response("{}", { headers: { "set-cookie": "session=; Max-Age=0" } }),
+    );
+    expect((await signOut(OWN, { session: "s1" })).headers.has("set-cookie")).toBe(false);
+    expect((await signOut(OWN)).headers.has("set-cookie")).toBe(true);
+  });
+
+  it("gelingt beim Nachholen auch, wenn die Sitzung schon beendet ist", async () => {
+    getSession.mockResolvedValue(null);
+    expect((await signOut(OWN, { session: "s1" })).status).toBe(200);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("leert den Cache des Browsers, wenn das Abmelden gelungen ist", async () => {
+    expect((await signOut(OWN)).headers.get("clear-site-data")).toBe('"cache"');
+    handler.mockImplementation(async () => Response.json({}, { status: 429 }));
+    expect((await signOut(OWN)).headers.has("clear-site-data")).toBe(false);
   });
 });

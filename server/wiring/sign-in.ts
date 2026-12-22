@@ -4,6 +4,7 @@
  */
 
 import { oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
+import { createOriginCheck } from "@speicherstadt/auth-security/origin";
 import { eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { createAccessRoutes } from "../access/routes";
@@ -87,6 +88,15 @@ export const endSessionsOf =
       .catch((error: Error) => console.warn(`Dokumente: Abmelden von ${email}: ${error.message}`));
   };
 
+/** Die Sitzung, die ein nachgeholtes Abmelden meint (catchUpSignOut in src/auth/auth.tsx). */
+const meantSession = async (request: Request): Promise<string | null> => {
+  const body = (await request
+    .clone()
+    .json()
+    .catch(() => null)) as { session?: unknown } | null;
+  return typeof body?.session === "string" ? body.session : null;
+};
+
 /** The routes of the sign-in: discovery for Dokumente, signing out, the own sessions, Better Auth. */
 export const mountSignIn = (
   app: Hono,
@@ -102,8 +112,23 @@ export const mountSignIn = (
   // It signs out of Dokumente as well, also when its frame was not open since the last reload (the
   // frame's own "logout" reaches only an open one): Schreibzeug never asks Kontext again once
   // someone is signed in there, and the next person at this browser would be them.
+  //
+  // Better Auth prüft die Herkunft selbst, aber erst in seinem Handler; was davor geschieht, braucht
+  // dieselbe Prüfung. Hier in der Route, damit sie für jede Schreibweise des Pfads gilt.
+  const checkOrigin = createOriginCheck({
+    allowed: [auth.options.baseURL],
+    withoutOrigin: "deny",
+  });
   app.post("/api/auth/sign-out", async (c) => {
+    if (!checkOrigin(c.req.raw).ok) {
+      return c.json({ error: "Anfrage von einer fremden Seite abgelehnt" }, 403);
+    }
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    // Nachgeholt gilt das Abmelden nur der Sitzung von damals, nicht einer neuen Anmeldung.
+    const meant = await meantSession(c.req.raw);
+    if (session && meant !== null && meant !== session.session.id) {
+      return c.json({ success: true });
+    }
     if (session) {
       await endGrant(grants, session.session.id, timeoutMs);
       const { id, email, name } = session.user;
@@ -113,7 +138,13 @@ export const mountSignIn = (
           console.warn(`Dokumente: Abmelden von ${email}: ${error.message}`),
         );
     }
-    return auth.handler(withClientIp(c.req.raw));
+    const response = await auth.handler(withClientIp(c.req.raw));
+    // Eine späte Antwort soll nicht das Cookie einer neuen Anmeldung löschen. Ist es noch das alte,
+    // räumt es die nächste Frage nach der Sitzung ab (get-session in better-auth).
+    if (meant !== null) response.headers.delete("set-cookie");
+    // Anhänge, Dateien und Fotos aus dem Cache des Browsers; die App selbst liegt im Service Worker.
+    if (response.ok) response.headers.set("clear-site-data", '"cache"');
+    return response;
   });
   app.route(
     "/api/access",

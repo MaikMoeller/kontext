@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { appPolicy, hardenDownload, isDownload, showInTab, withAppHeaders } from "./headers";
+import {
+  appPolicy,
+  hardenDownload,
+  isDownload,
+  showInTab,
+  withAppHeaders,
+  withCacheRules,
+} from "./headers";
 
 describe("downloads through the pass-through", () => {
   it("send HTML and scripts as bytes that never run", () => {
@@ -114,5 +121,33 @@ describe("the app's policy", () => {
     });
     withAppHeaders(sandboxed, "default-src 'self'");
     expect(sandboxed.get("content-security-policy")).toBe("sandbox");
+  });
+});
+
+describe("private Antworten", () => {
+  it("gelten im Cache nur mit dem Cookie, mit dem sie geholt wurden", () => {
+    const file = new Headers({ "cache-control": "private, immutable, max-age=31536000" });
+    withCacheRules(file, "/jmap/download/a/b/c");
+    expect(file.get("vary")).toBe("Cookie");
+    const packed = new Headers({ "cache-control": "private", vary: "Accept-Encoding" });
+    withCacheRules(packed, "/api/photos/a");
+    expect(packed.get("vary")).toBe("Accept-Encoding, Cookie");
+  });
+
+  it("lassen die Dateien der App, wie sie sind", () => {
+    for (const value of ["public, max-age=31536000, immutable", "no-cache"]) {
+      const headers = new Headers({ "cache-control": value });
+      withCacheRules(headers, "/assets/a.js");
+      expect(headers.has("vary")).toBe(false);
+    }
+  });
+
+  it("hebt der Browser nicht auf, wenn der Server nichts dazu sagt", () => {
+    const answer = new Headers({ "content-type": "application/pdf" });
+    withCacheRules(answer, "/api/phone/calls/1/fax");
+    expect(answer.get("cache-control")).toBe("no-store");
+    const page = new Headers({ "content-type": "image/png" });
+    withCacheRules(page, "/icon-192.png");
+    expect(page.has("cache-control")).toBe(false);
   });
 });

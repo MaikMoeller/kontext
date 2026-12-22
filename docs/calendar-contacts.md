@@ -230,7 +230,7 @@ Kontext is also on the iPhone, on Android (DAVx⁵) and in Thunderbird.
   gets all addresses, numbers, notes, links and address books of the others, and groups
   point to it. Merging only happens within one account and only where you may
   write. Names in all caps or all lowercase (“MAX MUSTERMANN”) Kontext offers in the usual
-  spelling. The browser remembers “Ignore”.
+  spelling. The browser remembers “Ignore” until you sign out.
 - **Share address books** with colleagues – read or edit, all at once with the
   [deputy](mail.md#abwesenheit-und-signaturen). Your own address books can be renamed under
   *Address books* with the pencil.
