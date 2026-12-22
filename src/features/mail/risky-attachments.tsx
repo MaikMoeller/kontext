@@ -1,11 +1,11 @@
 /**
- * The warning about risky attachments (src/lib/risky-attachment.ts), only in mails from outside:
- * a red line on the card with the reason, and one question before the download, „Abbrechen“
- * first. Mails from colleagues carry no Authentication-Results (sender-check.ts) and get
- * neither. A ZIP file is fetched to read its table of contents, every winmail.dat of the mail to
- * count the files; of a document with a generic type (octet-stream …) only the first bytes, unless
- * the file is in the cache already. The line and the question are shared with the decrypted
- * attachments of encrypted mails (mail-core/risky-files.tsx).
+ * Der Hinweis auf riskante Anhänge (src/lib/risky-attachment.ts), nur in Mails von außen: eine rote
+ * Zeile mit dem Grund auf der Karte und eine Frage vor dem Download, „Abbrechen“ zuerst. Mails von
+ * Kollegen tragen kein Authentication-Results (sender-check.ts) und bekommen beides nicht. Ein ZIP
+ * wird für sein Inhaltsverzeichnis geholt, jede winmail.dat der Mail für Zahl und Namen ihrer
+ * Dateien, von einem Dokument mit allgemeinem Typ (octet-stream …) nur der Anfang, wenn die Datei
+ * nicht schon im Cache liegt. Zeile und Frage teilen sich die Karten mit den entschlüsselten
+ * Anhängen verschlüsselter Mails (mail-core/risky-files.tsx).
  */
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -20,6 +20,7 @@ import {
   type RiskReason,
   shownName,
   tnefCountRisk,
+  tnefRisk,
   zipRisk,
 } from "@/lib/risky-attachment";
 import { isTnef } from "@/lib/tnef";
@@ -65,8 +66,9 @@ const firstRisk = async (
 };
 
 /**
- * Das Risiko einer winmail.dat; gezählt wird mit den übrigen der Mail, weil die Grenze für alle
- * zusammen gilt (winmail.ts), bei einer aus einer winmail.dat nur sie selbst.
+ * Das Risiko einer winmail.dat, solange sie gepackt dasteht; gezählt wird mit den übrigen der
+ * Mail, weil die Grenze für alle zusammen gilt (winmail.ts), bei einer aus einer winmail.dat nur
+ * sie selbst.
  */
 const winmailRisk = async (
   queryClient: QueryClient,
@@ -77,7 +79,7 @@ const winmailRisk = async (
 ): Promise<RiskReason | null> => {
   if (!isTnef(part.type, part.name)) return null;
   // Ist sie selbst nicht abrufbar, wirft das: Ungelesen gilt sie nicht als harmlos.
-  await queryClient.fetchQuery(attachmentBlobQuery(client, accountId, part));
+  const file = await queryClient.fetchQuery(attachmentBlobQuery(client, accountId, part));
   const winmails = winmailsOf(mailParts);
   const counted = winmails.includes(part) ? winmails : [part];
   const count = () =>
@@ -85,7 +87,8 @@ const winmailRisk = async (
   const counts = await count();
   // Eine Zählung, die schon lief, als sie noch nicht abrufbar war, kennt sie nicht: neu zählen.
   const known = counts[counted.indexOf(part)] !== null;
-  return tnefCountRisk(winmailTotal(known ? counts : await count()));
+  const total = winmailTotal(known ? counts : await count());
+  return tnefCountRisk(total) ?? tnefRisk(new Uint8Array(await file.arrayBuffer()));
 };
 
 const riskQuery = (
@@ -95,7 +98,16 @@ const riskQuery = (
   part: BodyPart,
   mailParts: BodyPart[],
 ) => ({
-  queryKey: [accountId, "attachment-risk", part.blobId],
+  // Name und Typ gehören dazu: Dateien mit gleichem Inhalt können dieselbe blobId haben. Eine
+  // winmail.dat zählt mit den übrigen der Mail, also gehören auch die dazu.
+  queryKey: [
+    accountId,
+    "attachment-risk",
+    part.blobId,
+    part.name,
+    part.type,
+    ...(isTnef(part.type, part.name) ? winmailsOf(mailParts).map(({ blobId }) => blobId) : []),
+  ],
   queryFn: async (): Promise<RiskReason | null> => {
     const risk = await firstRisk(queryClient, client, accountId, part);
     if (risk || !part.blobId) return risk;

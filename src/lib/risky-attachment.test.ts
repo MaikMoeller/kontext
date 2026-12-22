@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { winmailDat, winmailWithZipEnd } from "../../dev/tnef";
+import { type TnefInput, winmailDat, winmailWithZipEnd } from "../../dev/tnef";
 import { cpuTime } from "./cpu-time";
 import {
   fileRisk,
@@ -35,6 +35,9 @@ const winmailOf = (count: number) =>
       data: new Uint8Array([n]),
     })),
   ).slice();
+
+const winmailWith = (...names: string[]) =>
+  winmailDat(names.map((shortName) => ({ shortName, data: new Uint8Array([1]) }))).slice();
 
 const OCTETS = "application/octet-stream";
 const DOWNLOAD = "application/x-download";
@@ -295,6 +298,109 @@ describe("tnefRisk", () => {
     expect(tnefRisk(winmailOf(200))).toBeNull();
     expect(tnefRisk(winmailOf(201))).toBe("unreadableArchive");
   });
+
+  it("prüft die Namen der enthaltenen Dateien wie bei einem ZIP", () => {
+    expect(tnefRisk(winmailWith("Angebot.pdf", "setup.exe"))).toBe("riskyInArchive");
+    expect(tnefRisk(winmailWith("rechnung.pdf.exe"))).toBe("riskyInArchive");
+    expect(tnefRisk(winmailWith("mehr.rar"))).toBe("archiveInArchive");
+    expect(tnefRisk(winmailWith("Angebot.pdf", "Liste.xlsx"))).toBeNull();
+  });
+
+  it("nimmt den langen Namen, wie ihn auch die Leseansicht zeigt", () => {
+    const data = new Uint8Array([1]);
+    expect(tnefRisk(winmailDat([{ shortName: "RECHNU~1", longName: "Rechnung.js", data }]))).toBe(
+      "riskyInArchive",
+    );
+  });
+
+  it("prüft jeden Namen, den eine Datei darin trägt", () => {
+    const data = new Uint8Array([1]);
+    const risk = (file: Partial<TnefInput>) =>
+      tnefRisk(winmailDat([{ shortName: "Angebot.pdf", data, ...file }]));
+    expect(risk({ shortName: "setup.exe", longName: "Angebot.pdf" })).toBe("riskyInArchive");
+    // PidTagDisplayName, PidTagAttachFilename, PidTagAttachLongFilename, PidTagAttachTransportName
+    for (const id of [0x3001, 0x3704, 0x3707, 0x370c]) {
+      expect(risk({ texts: [[id, "setup.exe"]] })).toBe("riskyInArchive");
+      const twice: [number, string][] = [
+        [id, "setup.exe"],
+        [id, "Angebot.pdf"],
+      ];
+      expect(risk({ texts: twice })).toBe("riskyInArchive");
+      expect(risk({ texts: [[id, "Angebot.pdf"]] })).toBeNull();
+    }
+  });
+
+  it("liest einen Namen wie beim ZIP bis zum Nullbyte und auch ganz", () => {
+    expect(tnefRisk(winmailWith("setup.exe\0.pdf"))).toBe("riskyInArchive");
+    expect(tnefRisk(winmailWith("\0setup.exe"))).toBe("riskyInArchive");
+    expect(tnefRisk(winmailWith("Angebot.pdf\0.pdf"))).toBeNull();
+  });
+
+  it("prüft auch die Namen der Anhänge, die die Leseansicht nicht zeigt", () => {
+    const data = new Uint8Array([1]);
+    expect(tnefRisk(winmailDat([{ shortName: "setup.exe", data, embedded: true }]))).toBe(
+      "riskyInArchive",
+    );
+    expect(tnefRisk(winmailDat([{ shortName: "Notiz", data, embedded: true }]))).toBeNull();
+  });
+
+  it("prüft die Namen in einer winmail.dat und in einem Outlook-Element darin", () => {
+    const outer = (inner: Uint8Array) => winmailDat([{ shortName: "winmail.dat", data: inner }]);
+    const item = (inner: Uint8Array) =>
+      winmailDat([
+        { shortName: "Notiz", data: new Uint8Array(), dataInProperties: true, item: inner },
+      ]);
+    for (const wrap of [outer, item]) {
+      expect(tnefRisk(wrap(winmailWith("setup.exe")))).toBe("riskyInArchive");
+      expect(tnefRisk(wrap(wrap(winmailWith("setup.exe"))))).toBe("riskyInArchive");
+      expect(tnefRisk(wrap(winmailWith("mehr.rar")))).toBe("archiveInArchive");
+      expect(tnefRisk(wrap(winmailWith("Angebot.pdf")))).toBeNull();
+    }
+  });
+
+  it("hält den Betreff eines Outlook-Elements nicht für einen Dateinamen", () => {
+    // Wie IPM-DistList.tnef (tnefparse): attAttachTitle allgemein, PidTagDisplayName der Betreff,
+    // in attAttachData ein Hinweis für Programme, die das Element nicht kennen.
+    const english =
+      "This attachment is a MAPI 1.0 embedded message and is not supported by this mail system.";
+    const german =
+      "Diese Anlage ist eine eingebettete Nachricht (MAPI 1.0) und wird von diesem Mail-System nicht unterst\xfctzt.";
+    const forwarded = (subject: string, inner: Uint8Array, notice = `${english}\0`) =>
+      winmailDat([
+        {
+          shortName: "Untitled Attachment",
+          data: Uint8Array.from(notice, (char) => char.charCodeAt(0)),
+          embedded: true,
+          item: inner,
+          texts: [[0x3001, subject]],
+        },
+      ]);
+    for (const subject of ["Angebot example.com", "Frage zu Node.js", "Sicherung.zip"]) {
+      expect(tnefRisk(forwarded(subject, winmailDat([])))).toBeNull();
+      expect(tnefRisk(forwarded(subject, winmailDat([]), `${german}\0`))).toBeNull();
+    }
+    const longer = forwarded("setup.exe", winmailDat([]), `${german}\0MZ`);
+    expect(tnefRisk(longer)).toBe("riskyInArchive");
+    expect(tnefRisk(forwarded("Angebot", winmailWith("setup.exe")))).toBe("riskyInArchive");
+    // ytnef 2.1.5 liest 16 Elemente ineinander; das nächste speichert es unter dem Anzeigenamen.
+    const nested = (levels: number) =>
+      Array.from({ length: levels }).reduce<Uint8Array>(
+        (inner) => forwarded("Angebot", inner),
+        forwarded("setup.hta", winmailDat([])),
+      );
+    expect(tnefRisk(nested(15))).toBeNull();
+    expect(tnefRisk(nested(16))).toBe("riskyInArchive");
+  });
+
+  it("warnt bei einer winmail.dat, die sich nicht lesen lässt", () => {
+    const whole = winmailWith("Angebot.pdf");
+    expect(tnefRisk(whole.subarray(0, whole.length - 5))).toBe("unreadableArchive");
+    expect(tnefRisk(ascii("kein TNEF"))).toBe("unreadableArchive");
+  });
+
+  it("warnt nicht bei einer lesbaren ohne Dateien", () => {
+    expect(tnefRisk(winmailDat([]))).toBeNull();
+  });
 });
 
 describe("loadedFileRisk", () => {
@@ -330,6 +436,13 @@ describe("loadedFileRisk", () => {
     expect(loadedFileRisk(file("winmail.dat", tnef, winmailOf(200)))).toBeNull();
     expect(loadedFileRisk(file("winmail.dat", OCTETS, winmailOf(201)))).toBe("unreadableArchive");
     expect(loadedFileRisk(file("Anlagen", tnef, winmailOf(201)))).toBe("unreadableArchive");
+  });
+
+  it("prüft, was eine winmail.dat enthält, nach Typ oder Name", () => {
+    const winmail = winmailWith("setup.exe");
+    expect(loadedFileRisk(file("winmail.dat", OCTETS, winmail))).toBe("riskyInArchive");
+    expect(loadedFileRisk(file("Anlagen", "application/ms-tnef", winmail))).toBe("riskyInArchive");
+    expect(loadedFileRisk(file("winmail.dat", OCTETS))).toBe("unreadableArchive");
   });
 
   it("zählt die Dateien einer winmail.dat auch, wenn Typ oder Name ein ZIP nennen", () => {

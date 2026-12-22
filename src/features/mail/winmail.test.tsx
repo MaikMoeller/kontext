@@ -24,6 +24,10 @@ const winmailOf = (count: number) =>
     })),
   );
 
+/** Eine winmail.dat aus kleinen Dateien mit diesen Namen. */
+const winmailWith = (...names: string[]) =>
+  winmailDat(names.map((shortName, n) => ({ shortName, data: new Uint8Array([n]) })));
+
 /** Zeigt eine Mail mit diesen winmail.dat (null: nicht abrufbar), gibt deren Dateien zurück. */
 const showMail = (
   contents: (Uint8Array | null)[],
@@ -77,6 +81,18 @@ describe("winmail.dat in der Leseansicht", () => {
     expect(screen.queryByText(/Riskant:/)).toBeNull();
   });
 
+  it("zeigt den Hinweis je Datei, auch bei gleichem Inhalt", async () => {
+    // Gleicher Inhalt darf dieselbe blobId bekommen (RFC 8620 §6.1).
+    upload.mockImplementation(async () => ({ blobId: "b-same" }));
+    showMail([winmailWith("a.bin", "setup.exe")], true);
+    expect(await screen.findByText("Riskant: Programmdatei")).toBeTruthy();
+    const cards = screen.getAllByRole("listitem").map((card) => card.textContent);
+    expect(cards).toEqual([
+      expect.not.stringContaining("Riskant:"),
+      expect.stringMatching(/setup\.exe.*Riskant: Programmdatei/),
+    ]);
+  });
+
   it("bleibt mit mehr als 200 Dateien ein Anhang, der sich herunterladen lässt", async () => {
     const file = showWinmail(201, false);
     await waitFor(() => expect(download).toHaveBeenCalled());
@@ -125,7 +141,8 @@ describe("winmail.dat in der Leseansicht", () => {
     showMail([null, new Uint8Array([1, 2, 3]), winmailOf(200)], true);
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(202));
     expect(screen.getAllByText("winmail.dat")).toHaveLength(2);
-    expect(screen.queryByText(/Riskant:/)).toBeNull();
+    // Der Hinweis der nicht lesbaren; die nicht abrufbare hat keinen.
+    expect((await screen.findByText(/Riskant:/)).textContent).toBe("Riskant: Archiv nicht lesbar");
   });
 
   it("warnt mit mehr als 200 Dateien auch neben einer nicht abrufbaren und lässt sie herunterladen", async () => {
@@ -157,22 +174,28 @@ describe("winmail.dat in der Leseansicht", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("fragt vor dem Download einer zuerst nicht abrufbaren winmail.dat auch, wenn die übrigen noch laden", async () => {
-    const slow = Promise.withResolvers<Blob>();
-    download
-      .mockRejectedValueOnce(new Error("nicht abrufbar"))
-      .mockImplementationOnce(() => slow.promise);
-    const files = showMail([winmailOf(201), winmailOf(1)], true);
-    await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
-    await new Promise((done) => setTimeout(done, 50));
-    fireEvent.click(screen.getAllByRole("button", { name: "winmail.dat herunterladen" })[0]!);
-    await new Promise((done) => setTimeout(done, 50));
-    slow.resolve(files[1]!);
-    await new Promise((done) => setTimeout(done, 100));
-    expect(saved).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "Herunterladen" }));
-    await waitFor(() => expect(saved).toHaveBeenCalledWith(files[0], "winmail.dat"));
-  });
+  it.each([
+    ["allein", 201],
+    ["mit den übrigen zusammen", 200],
+  ])(
+    "fragt vor dem Download einer zuerst nicht abrufbaren winmail.dat (%s mehr als 200 Dateien) auch, wenn die übrigen noch laden",
+    async (_, count) => {
+      const slow = Promise.withResolvers<Blob>();
+      download
+        .mockRejectedValueOnce(new Error("nicht abrufbar"))
+        .mockImplementationOnce(() => slow.promise);
+      const files = showMail([winmailOf(count), winmailOf(1)], true);
+      await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+      await new Promise((done) => setTimeout(done, 50));
+      fireEvent.click(screen.getAllByRole("button", { name: "winmail.dat herunterladen" })[0]!);
+      await new Promise((done) => setTimeout(done, 50));
+      slow.resolve(files[1]!);
+      await new Promise((done) => setTimeout(done, 100));
+      expect(saved).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByRole("button", { name: "Herunterladen" }));
+      await waitFor(() => expect(saved).toHaveBeenCalledWith(files[0], "winmail.dat"));
+    },
+  );
 
   it("holt die winmail.dat nicht neu, solange ihre Dateien noch im Cache stehen", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -189,5 +212,38 @@ describe("winmail.dat in der Leseansicht", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("wenn das Postfach die Dateien nicht annimmt", () => {
+    beforeEach(() => {
+      upload.mockRejectedValue(new Error("forbidden"));
+    });
+
+    it("warnt in einer Mail von außen nach den Namen darin und fragt vor dem Download", async () => {
+      const [file] = showMail([winmailWith("Angebot.pdf", "setup.exe")], true);
+      expect(await screen.findByText("Riskant: Archiv mit riskanter Datei")).toBeTruthy();
+      await waitFor(() => expect(upload).toHaveBeenCalled());
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+      fireEvent.click(downloadButton());
+      fireEvent.click(await screen.findByRole("button", { name: "Herunterladen" }));
+      await waitFor(() => expect(saved).toHaveBeenCalledWith(file, "winmail.dat"));
+      expect(download).toHaveBeenCalledTimes(1);
+    });
+
+    it("lässt sie mit harmlosen Dateien ohne Nachfrage herunterladen", async () => {
+      const [file] = showMail([winmailWith("Angebot.pdf", "Liste.xlsx")], true);
+      await waitFor(() => expect(upload).toHaveBeenCalled());
+      fireEvent.click(downloadButton());
+      await waitFor(() => expect(saved).toHaveBeenCalledWith(file, "winmail.dat"));
+      expect(screen.queryByText(/Riskant:/)).toBeNull();
+    });
+
+    it("warnt nicht in einer Mail von innen", async () => {
+      const [file] = showMail([winmailWith("setup.exe")], false);
+      await waitFor(() => expect(upload).toHaveBeenCalled());
+      fireEvent.click(downloadButton());
+      await waitFor(() => expect(saved).toHaveBeenCalledWith(file, "winmail.dat"));
+      expect(screen.queryByText(/Riskant:/)).toBeNull();
+    });
   });
 });
