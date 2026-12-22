@@ -6,6 +6,8 @@
 import { z } from "zod";
 
 const TOKEN_SECONDS = 5 * 60;
+/** Für Ordner und Freigaben; der Inhalt großer Dateien darf länger brauchen. */
+const TIMEOUT_MS = 15_000;
 
 export type Person = { id: string; email: string; name: string };
 
@@ -42,19 +44,34 @@ export type DocumentShare = z.infer<typeof shareSchema>;
 /** Schreibzeug's own message when it refuses, in German, or the status. */
 const failure = async (response: Response): Promise<Error> => {
   const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-  return new Error(body?.error?.message ?? `Schreibzeug: ${response.status}`);
+  return Object.assign(new Error(body?.error?.message ?? `Schreibzeug: ${response.status}`), {
+    status: response.status,
+  });
+};
+
+/** Ob Schreibzeug geantwortet und abgelehnt hat; sonst war es nicht zu erreichen. */
+export const isRefusal = (error: unknown): boolean =>
+  error instanceof Error && "status" in error && typeof error.status === "number";
+
+/** Zeitlimit und fehlende Verbindung in Worten statt mit dem englischen Text von fetch. */
+const unreachable = (cause: unknown): never => {
+  throw new Error("Dokumente ist gerade nicht erreichbar. Bitte später noch einmal versuchen.", {
+    cause,
+  });
 };
 
 export const createSchreibzeug = ({
   url,
   issuer,
   sign,
+  timeoutMs = TIMEOUT_MS,
 }: {
   /** Schreibzeug's address, also the audience of the tokens (its SCHREIBZEUG_URL). */
   url: string;
   /** Kontext's issuer, `<BETTER_AUTH_URL>/api/auth`. */
   issuer: string;
   sign: SignToken;
+  timeoutMs?: number;
 }) => {
   const tokenFor = (person: Person) =>
     sign({
@@ -68,21 +85,26 @@ export const createSchreibzeug = ({
     });
 
   const call = async (person: Person, path: string, init: RequestInit = {}) => {
+    const authorization = `Bearer ${await tokenFor(person)}`;
     const response = await fetch(`${url}/api${path}`, {
       ...init,
-      headers: { ...init.headers, authorization: `Bearer ${await tokenFor(person)}` },
-    });
+      headers: { ...init.headers, authorization },
+    }).catch(unreachable);
     if (!response.ok) throw await failure(response);
     return response;
+  };
+
+  /** Eine Anfrage mit Zeitlimit, auch für den Inhalt der Antwort, der als Text kommt. */
+  const ask = async (person: Person, path: string, init: RequestInit = {}): Promise<string> => {
+    const response = await call(person, path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    return response.text().catch(unreachable);
   };
 
   return {
     /** A folder's content; `null` is the person's own files. */
     list: async (person: Person, folderId: string | null): Promise<DocumentListing> =>
       listingSchema.parse(
-        await (
-          await call(person, `/nodes?parent=${encodeURIComponent(folderId ?? "root")}`)
-        ).json(),
+        JSON.parse(await ask(person, `/nodes?parent=${encodeURIComponent(folderId ?? "root")}`)),
       ),
     /** Stores a file in a folder; a taken name is refused with Schreibzeug's message. */
     upload: async (person: Person, folderId: string | null, file: File): Promise<DocumentNode> => {
@@ -110,7 +132,7 @@ export const createSchreibzeug = ({
      * an account at Schreibzeug holds once the person first comes through Kontext.
      */
     share: async (person: Person, nodeId: string, email: string, role: "view" | "edit") => {
-      await call(person, `/nodes/${encodeURIComponent(nodeId)}/shares`, {
+      await ask(person, `/nodes/${encodeURIComponent(nodeId)}/shares`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, role }),
@@ -123,22 +145,22 @@ export const createSchreibzeug = ({
       name: string,
     ): Promise<DocumentNode> =>
       nodeSchema.parse(
-        await (
-          await call(person, "/folders", {
+        JSON.parse(
+          await ask(person, "/folders", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ parentId, name }),
-          })
-        ).json(),
+          }),
+        ),
       ),
     /** Who a node of the person is shared with, also addresses still waiting for an account. */
     shares: async (person: Person, nodeId: string): Promise<DocumentShare[]> =>
       z
         .array(shareSchema)
-        .parse(await (await call(person, `/nodes/${encodeURIComponent(nodeId)}/shares`)).json()),
+        .parse(JSON.parse(await ask(person, `/nodes/${encodeURIComponent(nodeId)}/shares`))),
     /** Takes a share back (`userId` as `shares` lists it). */
     unshare: async (person: Person, nodeId: string, userId: string) => {
-      await call(
+      await ask(
         person,
         `/nodes/${encodeURIComponent(nodeId)}/shares/${encodeURIComponent(userId)}`,
         { method: "DELETE" },
