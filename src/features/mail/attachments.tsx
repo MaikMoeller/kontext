@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useClient } from "@/auth/auth";
+import { useSession } from "@/auth/session";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { SaveToDocuments } from "@/features/documents/document-actions";
@@ -39,7 +40,7 @@ import { asViewable, imageUrl, releaseImageUrl } from "@/lib/safe-blob";
 import { uniqueNames, zipStored } from "@/lib/zip";
 import { RiskyHint } from "@/mail-core/risky-files";
 import { m } from "@/paraglide/messages";
-import { attachmentBlobQuery } from "./attachment-blob";
+import { attachmentBlobQuery, attachmentViewUrl } from "./attachment-blob";
 import { renderPdfThumbnail } from "./pdf-thumbnail";
 import { useAttachmentRisk, useRiskyDownloads } from "./risky-attachments";
 import { useUnpackedAttachments } from "./winmail";
@@ -61,6 +62,13 @@ const LOOK: Record<AttachmentKind, { icon: LucideIcon; tone: string }> = {
 };
 
 const THUMBNAIL_WIDTH = 432;
+
+/** Opens a file from the page in a tab; saved from there, it has no name but the URL's UUID. */
+const openBlob = (blob: Blob) => {
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+};
 
 /** A URL for a thumbnail (safe-blob.ts), released when the blob changes or the card goes. */
 const useImageUrl = (blob: Blob | undefined): string | undefined => {
@@ -127,6 +135,9 @@ type CardProps = {
 
 const AttachmentCard = ({ accountId, part, mailParts, fromOutside, allow }: CardProps) => {
   const toast = useToast();
+  // The demo answers downloads in the page (demo/install.ts); a tab of its own would find nothing.
+  const session = useSession().data;
+  const template = import.meta.env.MODE === "demo" ? undefined : session?.downloadUrl;
   const kind = attachmentKind(part.type, part.name);
   const { icon: Icon, tone } = LOOK[kind];
   // Direction controls shown as such: the name as it is, not as the sender wants it read.
@@ -148,13 +159,15 @@ const AttachmentCard = ({ accountId, part, mailParts, fromOutside, allow }: Card
   // Opening must happen within the click, or the browser blocks the new tab; so only what the
   // thumbnail already fetched opens, the rest is downloaded. What opens is decided by the type
   // the file really has, never by its name: a "Rechnung.pdf" may be HTML (safe-blob.ts).
-  const viewable = cached && asViewable(cached);
+  // Sound has nothing to see and is downloaded too.
+  const file = cached && asViewable(cached);
+  const viewable = file?.type.startsWith("audio/") ? null : file;
   const view = () => {
-    if (viewable) {
-      const url = URL.createObjectURL(viewable);
+    if (!viewable) void download();
+    else if (template) {
+      const url = attachmentViewUrl(template, accountId, part, viewable.type);
       window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } else void download();
+    } else openBlob(viewable);
   };
 
   return (

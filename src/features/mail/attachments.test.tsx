@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BodyPart } from "@/jmap/types";
 import { zipStored } from "@/lib/zip";
+import { attachmentViewUrl } from "./attachment-blob";
 import { Attachments } from "./attachments";
 
 const zip = zipStored([{ name: "Belege/rechnung.js", data: new Uint8Array([1]) }]);
@@ -13,7 +14,9 @@ const download = vi.fn(
     new Blob([blobId === "b-svg" ? svg : zip], { type }),
 );
 const saved = vi.fn();
+const session = vi.hoisted(() => ({ data: undefined as { downloadUrl: string } | undefined }));
 vi.mock("@/auth/auth", () => ({ useClient: () => ({ download }) }));
+vi.mock("@/auth/session", () => ({ useSession: () => session }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ show: vi.fn() }) }));
 vi.mock("@/features/documents/document-actions", () => ({ SaveToDocuments: () => null }));
 vi.mock("./pdf-thumbnail", () => ({
@@ -80,6 +83,103 @@ describe("Attachments mit gleichem Inhalt", () => {
     rerender(mail([{ ...part, blobId: "b-next", name: "Angebot.zip" }]));
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByText("Angebot.zip")).toBeTruthy();
+  });
+});
+
+describe("Ansehen eines Anhangs in einem neuen Tab", () => {
+  const open = vi.fn();
+  beforeEach(() => {
+    session.data = {
+      downloadUrl:
+        "https://mail.weber.test/jmap/download/{accountId}/{blobId}/{name}?accept={type}",
+    };
+    open.mockClear();
+    vi.stubGlobal("open", open);
+  });
+  afterEach(() => {
+    session.data = undefined;
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  const view = async (name: string, type: string) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Attachments
+          accountId="acc"
+          parts={[{ ...part, name, type }]}
+          subject="s"
+          fromOutside={false}
+        />
+      </QueryClientProvider>,
+    );
+    const card = screen.getByRole("button", { name: `${name} ansehen` });
+    await waitFor(() => expect(card.querySelector("img")).toBeTruthy());
+    fireEvent.click(card);
+    return String(open.mock.calls[0]?.[0]);
+  };
+
+  it.each([
+    ["Angebot für Müller.pdf", "application/pdf"],
+    ["Heizraum.png", "image/png"],
+  ])("öffnet %s unter einer Adresse mit seinem Namen", async (name, type) => {
+    expect(await view(name, type)).toBe(
+      `https://mail.weber.test/jmap/download/acc/b-zip/${encodeURIComponent(name)}?accept=${encodeURIComponent(type)}&view=1`,
+    );
+  });
+
+  it.each([
+    ["Rechnung.pdf.exe", "application/pdf", "Rechnung.pdf.exe.pdf"],
+    ["Foto.png.exe", "image/png", "Foto.png.exe.png"],
+    ["setup.exe.", "application/pdf", "setup.exe..pdf"],
+    ["Scan", "application/pdf", "Scan.pdf"],
+    ["Foto.JPG", "image/jpeg", "Foto.JPG"],
+    ["Foto.jpeg", "image/jpeg", "Foto.jpeg"],
+  ])("lässt %s aus dem Tab nur als das speichern, was er zeigt", async (name, type, saved) => {
+    const { pathname } = new URL(await view(name, type));
+    expect(decodeURIComponent(pathname.split("/").at(-1)!)).toBe(saved);
+  });
+
+  it.each([
+    [null, "anhang.pdf"],
+    ["..", "anhang.pdf"],
+    ["2026/Angebot.pdf", "2026%20Angebot.pdf"],
+  ])("macht aus dem Namen %s einen, der am Ende der Adresse steht", (name, last) => {
+    const template = session.data!.downloadUrl;
+    const url = attachmentViewUrl(template, "acc", { ...part, name }, "application/pdf");
+    expect(new URL(url).pathname).toBe(`/jmap/download/acc/b-zip/${last}`);
+  });
+
+  it("lädt herunter, was nur dem Namen nach ein PDF ist", async () => {
+    saved.mockClear();
+    await view("Rechnung.pdf", "application/octet-stream");
+    await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.any(Blob), "Rechnung.pdf"));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("lädt eine Sprachnachricht herunter, auch wenn sie schon geholt ist", async () => {
+    saved.mockClear();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Attachments
+          accountId="acc"
+          parts={[{ ...part, name: "Ansage.mp3", type: "audio/mpeg" }]}
+          subject="s"
+          fromOutside={false}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ansage.mp3 herunterladen" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(screen.getByRole("button", { name: "Ansage.mp3 ansehen" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("öffnet in der Demo die Datei aus der Seite, dort gibt es keinen Server", async () => {
+    vi.stubEnv("MODE", "demo");
+    expect(await view("Angebot.pdf", "application/pdf")).toMatch(/^blob:/);
   });
 });
 

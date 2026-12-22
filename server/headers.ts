@@ -3,6 +3,7 @@
  * Caddyfile's: the app's Content-Security-Policy, and hardened answers for downloads through the
  * JMAP pass-through.
  */
+import { VIEW_PARAM } from "./jmap";
 
 /** " <origin>" of an address, to add to a source list; "" without one. */
 const source = (url?: string) => (url ? ` ${new URL(url).origin}` : "");
@@ -46,6 +47,27 @@ export const hardenDownload = (headers: Headers): void => {
   headers.set("content-security-policy", "sandbox");
   headers.set("x-content-type-options", "nosniff");
   if (!headers.has("content-disposition")) headers.set("content-disposition", "attachment");
+};
+
+/** What a tab may show: PDFs and raster images, no SVG, which runs scripts. */
+const VIEWED = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf)$/;
+
+/**
+ * An attachment opened in a tab (VIEW_PARAM): shown, and saved from there under the name at the end
+ * of its address' path. Runs after `hardenDownload`; whatever a tab may not show stays the download
+ * that made it. A PDF gets no `sandbox`, which could stop a browser's own viewer: it runs nothing
+ * in this origin.
+ */
+export const showInTab = (headers: Headers, url: URL): void => {
+  const type = (headers.get("content-type") ?? "").toLowerCase();
+  if (!url.searchParams.has(VIEW_PARAM) || !VIEWED.test(type)) return;
+  // The path is percent-encoded already, but for these, which RFC 8187 (§3.2.1) wants encoded too.
+  const name = (url.pathname.split("/").at(-1) ?? "").replace(
+    /['()*]/g,
+    (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  headers.set("content-disposition", `inline; filename*=UTF-8''${name}`);
+  if (type === "application/pdf") headers.set("content-security-policy", "frame-ancestors 'self'");
 };
 
 export const isDownload = (pathname: string) => pathname.startsWith("/jmap/download/");
