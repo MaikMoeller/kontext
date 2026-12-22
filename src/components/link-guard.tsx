@@ -2,13 +2,14 @@
  * Links in the mail's frame: where they lead shows in a status line while the pointer or the
  * keyboard is on one, and a suspicious one (lib/link-check.ts) asks before it opens. The frame
  * runs no scripts; its document is the app's own (`allow-same-origin`), so the listeners sit in
- * the app and are set again on every load of the frame. A click, Enter on a focused link, a tap
+ * the app and are set again for every document the frame loads. A click, Enter on a focused link, a tap
  * and Ctrl-, Shift- or middle-click all arrive as `click` or `auxclick`, which stops the link. A
  * right-click or the context-menu key opens Kontext's own menu for the link (link-menu.tsx); a
  * finger's long press on a suspicious link opens none. Links the app itself draws from a text (an
- * event's notes) are watched the same way, in the page instead of a frame.
+ * event's notes, a chat message: foreign-link.tsx) are watched the same way, in the page instead of
+ * a frame.
  */
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 import { isFingerPress, isMenuRequest, menuPlace } from "@/components/ui/context-menu";
 import { linkWarningStyle } from "@/lib/html";
 import { inspectLink, LINK_WARNING, type LinkTarget, uncheckedLink } from "@/lib/link-check";
@@ -24,8 +25,11 @@ const documentOf = (root: LinkRoot): Document => root.ownerDocument ?? (root as 
 /** Links in HTML and in SVG, whose `<a>` may carry its target in `xlink:href` (SVG 1.1). */
 const LINKS = "a[*|href], area[href]";
 
-const linkOf = (event: Event): Element | null =>
-  (event.target as Element | null)?.closest?.(LINKS) ?? null;
+/** Zeichnet die App einen fremden Link neben ihren eigenen, trägt er dieses Merkmal (foreign-link.tsx). */
+export const FOREIGN_LINK = "data-foreign-link";
+
+const linkOf = (event: Event, links: string): Element | null =>
+  (event.target as Element | null)?.closest?.(links) ?? null;
 
 /**
  * The link's absolute target. Not `.href`: in SVG that is an SVGAnimatedString, no URL. `href`
@@ -70,17 +74,27 @@ const textOf = (link: Element): string => {
 };
 
 /**
- * Wohin der Link führt und was an ihm auffällt. Lässt er sich nicht einschätzen, gilt er als
- * auffällig: Er wird markiert und fragt, bevor er öffnet.
+ * Die eigene Adresse dieser Instanz, auch eine IP-Adresse oder eine Domain in gemischter Schrift,
+ * steht schon in der Adresszeile: Daran fällt nichts auf.
  */
-const targetOf = (link: Element): LinkTarget | null => {
-  const href = hrefOf(link);
+const isOwnAddress = (href: string, { warning }: LinkTarget) =>
+  (warning?.kind === "ip" || warning?.kind === "script") &&
+  new URL(href).origin === window.location.origin;
+
+/**
+ * Wohin ein Link mit diesem Text führt und was an ihm auffällt. Lässt er sich nicht einschätzen,
+ * gilt er als auffällig: Er wird markiert und fragt, bevor er öffnet.
+ */
+export const checkLink = (href: string, text: string): LinkTarget | null => {
   try {
-    return inspectLink(href, textOf(link));
+    const target = inspectLink(href, text);
+    return target && isOwnAddress(href, target) ? { ...target, warning: null } : target;
   } catch {
     return uncheckedLink(href);
   }
 };
+
+const targetOf = (link: Element) => checkLink(hrefOf(link), textOf(link));
 
 type Style = ReturnType<typeof linkWarningStyle>;
 
@@ -89,10 +103,13 @@ const setImportant = (element: Element, style: Record<string, string>) => {
     (element as HTMLElement).style?.setProperty(name, value, "important");
 };
 
+/** Was ein Screenreader zu einem auffälligen Link sagt. */
+export const warningText = (target: LinkTarget) => `${m.mail_link_leads_to()} ${target.host}`;
+
 /** Marks a suspicious link, for the eye and for a screen reader; the mail itself stays as it is. */
 const markLink = (link: Element, target: LinkTarget, style: Style) => {
   link.setAttribute(LINK_WARNING, "");
-  link.setAttribute("aria-description", `${m.mail_link_leads_to()} ${target.host}`);
+  link.setAttribute("aria-description", warningText(target));
   setImportant(link, style.link);
   // The line does not reach into an inline-block (a mail's usual button), a float or what is
   // positioned (CSS Text Decoration 3, 2.1.2): these get it themselves.
@@ -126,12 +143,13 @@ export const watchMenu = (
   frame: HTMLIFrameElement | null,
   setMenu: (menu: LinkMenuState | null) => void,
   signal?: AbortSignal,
+  links = LINKS,
 ) => {
   // let: lebt über die Ereignisse des Dokuments hinweg; Safari auf einem iPad meldet das Menü
   // eines langen Drucks wie ohne Finger, der Druck davor sagt es.
   let fingerPressed = false;
   const onMenu = (event: MouseEvent) => {
-    const link = linkOf(event);
+    const link = linkOf(event, links);
     const target = link && targetOf(link);
     if (!link || !target) return;
     // A finger's long press keeps the system's menu, except on a suspicious link: there its "Open
@@ -184,30 +202,31 @@ export const watchLinks = (
   show: (link: Element | null, target: LinkTarget | null) => void,
   ask: (pending: Pending) => void,
   signal?: AbortSignal,
+  links = LINKS,
 ) => {
   // Leaving a link under the pointer brings back the one with the keyboard's focus: scrolling
   // moves the page under a resting pointer, which then passes over the mail's text.
   const focused = () => {
     const active = documentOf(root).activeElement;
     if (!active || !root.contains(active)) return null;
-    return active.matches(LINKS) && active.matches(":focus-visible") ? active : null;
+    return active.matches(links) && active.matches(":focus-visible") ? active : null;
   };
   const showLink = (link: Element | null) => show(link, link && targetOf(link));
   const onOver = (event: PointerEvent) => {
     // A finger has no hover; a tap on a link would leave the line standing.
-    if (event.pointerType !== "touch") showLink(linkOf(event) ?? focused());
+    if (event.pointerType !== "touch") showLink(linkOf(event, links) ?? focused());
   };
   const onOut = (event: PointerEvent) => {
     if (!root.contains(event.relatedTarget as Node | null)) showLink(focused());
   };
   const onFocus = (event: FocusEvent) => {
-    const link = linkOf(event);
+    const link = linkOf(event, links);
     if (link?.matches(":focus-visible")) showLink(link);
   };
   const stop = (event: MouseEvent) => {
     // auxclick also comes for the right button, which opens the menu, not the link.
     if (event.type === "auxclick" && event.button !== 1) return;
-    const link = linkOf(event);
+    const link = linkOf(event, links);
     const target = link && targetOf(link);
     if (!link || !target?.warning) return;
     event.preventDefault();
@@ -277,7 +296,8 @@ const guardFrame = (
   const show = trackHovered(element, element, setHovered, signal);
   const watch = () => {
     const document = element.contentDocument;
-    if (document?.URL !== "about:srcdoc" || watched.has(document)) return;
+    // Auch mit Anker in der Adresse; davor zeigt der Frame `about:blank`.
+    if (!document?.URL.startsWith("about:srcdoc") || watched.has(document)) return;
     show(null, null);
     setMenu(null);
     // Erst die Listener, dann gilt das Dokument als beobachtet, zuletzt die Markierung: Ein
@@ -285,56 +305,50 @@ const guardFrame = (
     watchLinks(document, show, setPending);
     watchMenu(document, element, setMenu);
     watched.add(document);
+    // Der Frame kann auch ohne neues `srcDoc` neu laden („Frame neu laden“ im Browser). Legt der
+    // Browser die Seite nur zurück (`persisted`), kommt sie mit demselben Dokument wieder.
+    const onHide = ({ persisted }: PageTransitionEvent) => (persisted ? undefined : look(document));
+    document.defaultView?.addEventListener("pagehide", onHide, { signal });
     markLinks(document, linkWarningStyle(dark));
   };
-  // Not on the frame's `load`: it waits for every image, and one that never arrives would
+  // Not only on the frame's `load`: it waits for every image, and one that never arrives would
   // leave the links unguarded. The new document is looked for in each frame until it is
   // there; its listeners work while it still loads.
-  const before = element.contentDocument;
-  const stale = before && watched.has(before) ? before : null;
-  const look = () => {
+  const look = (stale: Document | null) => {
     if (signal.aborted) return;
     watch();
     const document = element.contentDocument;
-    if (!document || document === stale || !watched.has(document)) requestAnimationFrame(look);
+    if (!document || document === stale || !watched.has(document))
+      requestAnimationFrame(() => look(stale));
   };
-  look();
+  // Aus- und wieder eingehängt lädt der Frame ebenfalls neu; `load` kommt dann in jedem Fall.
+  element.addEventListener("load", watch, { signal });
+  const before = element.contentDocument;
+  look(before && watched.has(before) ? before : null);
 };
 
-/** Links, die React in die Seite zeichnet; ein neuer Text braucht dort ein neues Element (`key`). */
-const guardElement = (
+const watchElement = (
   element: HTMLElement,
-  dark: boolean,
   { setHovered, setPending, setMenu }: Reports,
   signal: AbortSignal,
+  links = LINKS,
 ) => {
-  watchLinks(element, trackHovered(element, null, setHovered, signal), setPending, signal);
-  watchMenu(element, null, setMenu, signal);
-  markLinks(element, linkWarningStyle(dark));
+  const show = trackHovered(element, null, setHovered, signal);
+  watchLinks(element, show, setPending, signal, links);
+  watchMenu(element, null, setMenu, signal, links);
 };
 
-/**
- * The status line's target and the link waiting for an answer, for the frame or the element `ref`
- * showing `source` (a frame's `srcDoc`, an element's text).
- */
-export const useLinkGuard = (
-  ref: RefObject<HTMLIFrameElement | HTMLElement | null>,
-  source: string,
-  dark: boolean,
-) => {
+/** Was zu zeigen ist, solange `watch` meldet; ein neues `watch` löst das alte ab. */
+const useReports = (watch: (reports: Reports, signal: AbortSignal) => void) => {
   const [hovered, setHovered] = useState<Hovered | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [menu, setMenu] = useState<LinkMenuState | null>(null);
 
   useEffect(() => {
-    const element = ref.current;
-    if (!element || !source) return;
-    const reports = { setHovered, setPending, setMenu };
     const controller = new AbortController();
-    if ("contentDocument" in element) guardFrame(element, dark, reports, controller.signal);
-    else guardElement(element, dark, reports, controller.signal);
+    watch({ setHovered, setPending, setMenu }, controller.signal);
     return () => controller.abort();
-  }, [ref, source, dark]);
+  }, [watch]);
 
   return {
     hovered,
@@ -345,3 +359,40 @@ export const useLinkGuard = (
     closeMenu: () => setMenu(null),
   };
 };
+
+/**
+ * The status line's target and the link waiting for an answer, for the frame or the element `ref`
+ * showing `source` (a frame's `srcDoc`, an element's text). In an element, a new text needs a new
+ * element (`key`): its links are marked once.
+ */
+export const useLinkGuard = (
+  ref: RefObject<HTMLIFrameElement | HTMLElement | null>,
+  source: string,
+  dark: boolean,
+) =>
+  useReports(
+    useCallback(
+      (reports, signal) => {
+        const element = ref.current;
+        if (!element || !source) return;
+        if ("contentDocument" in element) return guardFrame(element, dark, reports, signal);
+        watchElement(element, reports, signal);
+        markLinks(element, linkWarningStyle(dark));
+      },
+      [ref, source, dark],
+    ),
+  );
+
+/**
+ * Dasselbe für die `ForeignLink` in `root`, auch die, die später dazukommen; ihre Markierung
+ * zeichnen sie selbst.
+ */
+export const useForeignLinkGuard = (root: RefObject<HTMLElement | null>) =>
+  useReports(
+    useCallback(
+      (reports, signal) => {
+        if (root.current) watchElement(root.current, reports, signal, `[${FOREIGN_LINK}]`);
+      },
+      [root],
+    ),
+  );
