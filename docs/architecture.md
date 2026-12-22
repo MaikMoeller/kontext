@@ -3083,6 +3083,17 @@ seconds, they end once before it and once after. Ending the tokens at Stalwart g
 Schreibzeug 15; Kontext's own sessions end either way. The company admin still shows what Stalwart
 answered.
 
+If signing out of Documents fails, it runs again in the background until it succeeds, at the same
+intervals as the sync of a mailbox above (`createSignOut` in `server/documents/schreibzeug.ts`); nobody
+waits for that. Each person has at most one such series, and another sign-out starts it over.
+
+- It always ends all of the person's sessions in Documents, and with them their personal access tokens
+  there, as Schreibzeug offers nothing narrower. Someone who has signed in to Kontext again by then is
+  signed out of Documents once more and gets back in through Kontext without a password. A document open
+  at that moment has to be opened again; in a text file, what was typed since its last save is lost then.
+- The series lives in memory. If the last attempt fails too, or Kontext's server restarts, the next
+  sign-out or the next change in the company admin that ends the sessions starts a new one.
+
 ## Agents (MCP) { #agenten-mcp }
 
 Via the [Model Context Protocol](https://modelcontextprotocol.io), an AI agent (Claude
