@@ -6,6 +6,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import { createJmapClient, type JmapClient } from "@/jmap/client";
 import { holdSignInSecret, prfExtension, prfInput, prfSecret } from "@/lib/prf";
 import { assertionJson, isCancelled, requestOptions, type SignInOptions } from "@/lib/webauthn";
+import { withinLimit } from "@/lib/within-limit";
 import { markSignedIn } from "./idle-store";
 import { signedOAuthQuery } from "./oauth-query";
 
@@ -96,17 +97,23 @@ export const signOut = async (): Promise<void> => {
     headers: { "content-type": "application/json" },
     credentials: "same-origin",
     body: "{}",
+    // Die Seite lädt danach neu, auch ohne Antwort: Damit bricht der Browser die Anfrage dabei nicht
+    // ab. Ob sie den Server erreicht, sichert das nicht.
+    keepalive: true,
   }).catch(() => undefined);
 };
 
-/** Whether this browser has a session; asked once at start. */
-export const hasSession = async (): Promise<boolean> => {
+/** So lange wartet das Abmelden auf jeden Schritt; dann geht es ohne ihn weiter. */
+const SIGN_OUT_STEP_MS = 5_000;
+
+/** Ob dieser Browser eine Sitzung hat, einmal beim Start gefragt; "unknown": keine Antwort. */
+export const askSession = async (): Promise<"signed-in" | "signed-out" | "unknown"> => {
   try {
     const response = await fetch("/api/auth/get-session", { credentials: "same-origin" });
-    if (!response.ok) return false;
-    return (await response.json()) !== null;
+    if (!response.ok) return "unknown";
+    return (await response.json()) === null ? "signed-out" : "signed-in";
   } catch {
-    return false;
+    return "unknown";
   }
 };
 
@@ -160,8 +167,8 @@ export const AuthProvider = ({
   const loginWithPasskey = useCallback(async () => signedIn(await signInWithPasskey()), [signedIn]);
 
   const logout = useCallback(async () => {
-    await beforeSignOut?.();
-    await signOut();
+    if (beforeSignOut) await withinLimit(beforeSignOut, SIGN_OUT_STEP_MS);
+    await withinLimit(signOut, SIGN_OUT_STEP_MS);
     setClient(null);
     onChange(null);
   }, [onChange, beforeSignOut]);
