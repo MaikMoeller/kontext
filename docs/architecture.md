@@ -1667,14 +1667,20 @@ up to the last selected mail, `x` the open mail. A plain click still opens the m
 list and reading pane are side by side, and the selection stays. On a phone, selecting starts with
 “Select” or a long press on a mail; while it is active, a tap on the row selects instead of
 opening the mail (`rowClick` in `src/lib/selection.ts`, `src/components/use-long-press.ts`). While
-something is selected, a bar replaces the list's title: archive, delete, spam, read/unread, flag,
-category, move.
+something is selected, a bar replaces the list's title: archive, delete, snooze, spam, read/unread,
+flag, tasks, forward as attachment, category, move. The bar stays on one line: what has no room goes
+behind “More actions” (`src/lib/fitting.ts`), next to replying when one mail is selected.
+
+From `md` on, the list's right edge can be dragged between 320 and 640 px, or moved with the arrow
+keys; a double-click brings back the default (`src/components/shell/list-column.tsx`). The width is
+kept per device, and the reading pane always keeps at least 360 px,
+from `xl` on 608 px, because the footer of a new mail is wide.
 
 Selection is by account and mail (`src/lib/selection.ts`), because “All inboxes” and search mix
-mailboxes. Actions run per account and folder the mails come from; category and move are only
-offered when all selected mails are in one mailbox, because categories and folders belong to the
-mailbox. Whatever is no longer in the list drops out of the selection; another folder or a new
-search starts with no selection.
+mailboxes. Actions run per account and folder the mails come from; category, move and
+forward as attachment are only offered when all selected mails are in one mailbox, because categories
+and folders belong to the mailbox and the new mail is sent from it. Whatever is no longer in the list
+drops out of the selection; another folder or a new search starts with no selection.
 
 ## Search { #suche }
 
@@ -2102,8 +2108,8 @@ separate file so that the Content Security Policy does not have to allow inline 
 
 The sidebar next to the app bar has the same width in mail, calendar, tasks, chat and settings
 (`w-sidebar`, 236 px, in `src/styles.css`), so that nothing jumps when switching between the
-modules. Contacts has no sidebar: the column there is the contact list and as wide as the mail
-list (320 px).
+modules. Contacts has no sidebar: the column there is the contact list, always 320 px
+wide – the default of the mail list below `xl`.
 
 The look sticks to a few steps so that no view falls out of line with values of its own (checked
 by `src/design-rules.test.ts`; the guideline is the skill
