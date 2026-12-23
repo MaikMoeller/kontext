@@ -1624,10 +1624,15 @@ and phone calls. Stalwart still reports mail itself (JMAP Push).
 - A comment every 25 seconds so that proxies do not close the quiet connection; Caddy does not
   compress the two streams (`deploy/Caddyfile`), otherwise events would arrive late.
 - The server asks Stalwart who may see what (JMAP session) and remembers it per session for half a
-  minute; a changed permission applies at the latest after that.
+  minute; a changed permission applies at the latest after that, and at once when the person's app
+  fetches its JMAP session again ([Deputy](#vertretung)).
+- The proxy puts a comment ahead of Stalwart's event stream (`server/jmap-proxy.ts`), because Bun sends
+  the headers only with the first bytes and the app catches up once it is connected. The app
+  requests the stream past the HTTP cache (`src/jmap/push.ts`); otherwise Chrome lets a second tab
+  wait until the first has its answer.
 - After 15 minutes the server ends the connection, and the browser reopens it right away – with the
-  current permissions from the JMAP session. After an interruption the app reloads chat and tasks
-  so that nothing is missing.
+  current permissions from the JMAP session. The app also reopens it when its accounts change.
+  After an interruption the app reloads chat and tasks so that nothing is missing.
 
 ## Printing { #drucken }
 
@@ -2384,6 +2389,25 @@ account”), so the deputy replies from their own account. The colleague then se
 (`isPersonal: false`); mail shows it under “Mailboxes” because it has folders. Someone who only gets
 calendars sees no mailbox; Stalwart then rejects `AddressBook/get` for the account entirely (checked against
 0.16.27).
+
+What comes and goes shows in the colleague's open app without a reload. Stalwart pushes a
+`ShareNotification` in her own account, so the app fetches the own data and, as the rights stand on the
+others' folders and calendars, that of the other accounts (`src/features/live/use-push.ts`). Every JMAP
+answer carries `sessionState` (RFC 8620 §3.4), which Stalwart changes when an account comes or goes or
+shares another kind or level; if it differs from the known one, the client fetches the session again
+(`src/jmap/client.ts`). For an account that is gone, `applySession` (`src/auth/session.ts`) removes
+every query that names it, and asks again for the senders and for what Kontext keeps per mailbox.
+Encrypted mails opened from it stay in the tab's memory until reload (`src/mail-core/opened-mails.ts`).
+If an account only stops sharing one kind, Stalwart's refusal counts as an empty list
+(`src/jmap/shared-kind.ts`). A folder open in a mailbox that is gone gives way to the own inbox
+(`src/features/mail/use-leave-gone-account.ts`). A mail being written there, or in the own mailbox as
+that one's address, stays open, takes the own address (`use-sender-after-move.ts`) and is saved in the
+own mailbox; a file that only lay in the mailbox that is gone cannot be saved along, and the mail then
+stays open.
+
+Stalwart pushes nothing when someone joins or leaves a shared mailbox (a group). The app learns it from
+the answer to its next JMAP request, else when Stalwart's stream notices it at its next ping and ends
+(`PING_SECONDS` in `src/jmap/push.ts`) and the app connects anew, so within a minute.
 
 “Share” sets exactly the chosen level; someone who already had more gets the chosen one.
 “Who has access” lists every colleague with read or write rights on one of the objects, including from the
