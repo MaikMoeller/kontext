@@ -21,8 +21,8 @@ IMAP and SMTP.
   in chat, in the calendar and in contacts. They are listed under “Mailboxes”, below your own
   mailbox, which stays at the top. Every mailbox, your own included, is built the same: a
   heading with its address (your own, with several addresses, with your name), the unread
-  mails in its inbox and “+” for a new folder (the others, once there are two, also “…” to
-  change their order); below it the standard folders (after the inbox **Flagged**: the flagged
+  mails in its inbox and “+” for a new folder where you may create one (the others, once there
+  are two, also “…” to change their order); below it the standard folders (after the inbox **Flagged**: the flagged
   mails from all its folders except Spam and Trash, with their number), a thin line and
   the mailbox's own folders, the inbox's subfolders first. In
   the other mailboxes, Flagged, Drafts, Snoozed, Spam and Trash only show while they hold
@@ -99,7 +99,8 @@ IMAP and SMTP.
 - **Folders and subfolders**, move by menu or by dragging, also between info@ and your
   own folders. When a mail goes into another mailbox, the message at the bottom names it
   (“Moved to ‘Done’ in info@…”). “+” at a mailbox's heading (on desktop when hovering it) creates a folder there
-  where your permissions allow it.
+  where your permissions allow it: a mailbox you may only read has no “+”, and in one handed over to
+  you the dialog offers only the folders that take subfolders, never the top level.
 - **Managing folders:** “…” next to a folder in the sidebar (with a mouse when hovering,
   on a touch screen always: on the phone in the folder screen, on a tablet in the sidebar)
   offers **Rename**, **Move** (under another of your own folders or all the way to the top, except in a mailbox that was handed over to you or
